@@ -1,0 +1,140 @@
+// QG Annecy : couche de stockage partagée.
+// Mode Supabase (table qg_items + temps réel + bucket qg-photos) quand la config est remplie,
+// sinon mode local (localStorage, rien n'est partagé entre téléphones).
+(function () {
+  const NS = 'qg-annecy-v3:';
+  const KINDS = ['people', 'expenses', 'photos', 'quotes', 'proposals', 'ideas', 'spots', 'playlistUrl', 'tracks'];
+  const BUCKET = 'qg-photos';
+
+  class QGStore {
+    constructor(cfg) {
+      this.cache = {};
+      KINDS.forEach((k) => { this.cache[k] = {}; });
+      this.remote = !!(cfg && cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
+      if (this.remote) this.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      this.seq = 0;
+    }
+
+    // --- conversions valeur d'état <-> lignes { id, data, sort } ---------------
+    toRows(k, v) {
+      if (k === 'proposals') return Object.keys(v || {}).map((id) => ({ id, data: v[id] }));
+      if (k === 'playlistUrl') return v ? [{ id: 'playlist', data: { url: v } }] : [];
+      return (v || []).map((x) => ({ id: x.id, data: x }));
+    }
+    materialize(k) {
+      const rows = Object.keys(this.cache[k]).map((id) => ({ id, ...this.cache[k][id] }));
+      if (k === 'proposals') { const o = {}; rows.forEach((r) => { o[r.id] = r.data; }); return o; }
+      if (k === 'playlistUrl') return rows.length ? (rows[0].data.url || '') : '';
+      if (k === 'photos') return rows.map((r) => r.data).sort((a, b) => (b.at || 0) - (a.at || 0));
+      return rows.sort((a, b) => (a.sort - b.sort) || (a.id < b.id ? -1 : 1)).map((r) => r.data);
+    }
+    nextSort() { return Date.now() * 100 + (this.seq++ % 100); }
+
+    diff(k, oldV, newV) {
+      const oldRows = {}; this.toRows(k, oldV).forEach((r) => { oldRows[r.id] = r; });
+      const newRows = this.toRows(k, newV);
+      const seen = new Set();
+      const puts = [];
+      newRows.forEach((r) => {
+        seen.add(r.id);
+        const prev = oldRows[r.id];
+        if (!prev || JSON.stringify(prev.data) !== JSON.stringify(r.data)) {
+          const cached = this.cache[k][r.id];
+          puts.push({ id: r.id, data: r.data, sort: cached ? cached.sort : this.nextSort() });
+        }
+      });
+      const dels = Object.keys(oldRows).filter((id) => !seen.has(id));
+      return { puts, dels };
+    }
+    apply(k, ops) {
+      ops.puts.forEach((r) => { this.cache[k][r.id] = { data: r.data, sort: r.sort }; });
+      ops.dels.forEach((id) => { delete this.cache[k][id]; });
+    }
+
+    // --- lecture initiale ------------------------------------------------------
+    async load(seeds) {
+      if (this.remote) {
+        const { data, error } = await this.sb.from('qg_items').select('kind,id,data,sort').range(0, 9999);
+        if (error) throw error;
+        (data || []).forEach((r) => { if (this.cache[r.kind]) this.cache[r.kind][r.id] = { data: r.data, sort: Number(r.sort) || 0 }; });
+      } else {
+        KINDS.forEach((k) => { this.cache[k] = this.readLocal(k); });
+      }
+      // Premières données : on sème la bande et les idées une seule fois pour tout le monde.
+      for (const k of Object.keys(seeds || {})) {
+        if (Object.keys(this.cache[k]).length) continue;
+        const puts = this.toRows(k, seeds[k]).map((r, i) => ({ id: r.id, data: r.data, sort: i }));
+        this.apply(k, { puts, dels: [] });
+        await this.write(k, { puts, dels: [] }, true);
+      }
+      const out = {}; KINDS.forEach((k) => { out[k] = this.materialize(k); });
+      return out;
+    }
+    readLocal(k) { try { const v = localStorage.getItem(NS + 'rows:' + k); return v ? JSON.parse(v) : {}; } catch (e) { return {}; } }
+
+    // --- écriture ---------------------------------------------------------------
+    async write(k, ops, seeding) {
+      if (!ops.puts.length && !ops.dels.length) return;
+      if (!this.remote) {
+        localStorage.setItem(NS + 'rows:' + k, JSON.stringify(this.cache[k]));
+        return;
+      }
+      if (ops.puts.length) {
+        const rows = ops.puts.map((r) => ({ kind: k, id: r.id, data: r.data, sort: r.sort, updated_at: new Date().toISOString() }));
+        const { error } = await this.sb.from('qg_items').upsert(rows, { onConflict: 'kind,id', ignoreDuplicates: !!seeding });
+        if (error) throw error;
+      }
+      if (ops.dels.length) {
+        const { error } = await this.sb.from('qg_items').delete().eq('kind', k).in('id', ops.dels);
+        if (error) throw error;
+      }
+    }
+
+    // --- temps réel ---------------------------------------------------------------
+    subscribe(onKind) {
+      if (this.remote) {
+        this.channel = this.sb.channel('qg-items')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'qg_items' }, (p) => {
+            if (p.eventType === 'DELETE') {
+              const o = p.old || {};
+              if (this.cache[o.kind] && o.id) { delete this.cache[o.kind][o.id]; onKind(o.kind, this.materialize(o.kind)); }
+            } else {
+              const n = p.new || {};
+              if (this.cache[n.kind] && n.id) { this.cache[n.kind][n.id] = { data: n.data, sort: Number(n.sort) || 0 }; onKind(n.kind, this.materialize(n.kind)); }
+            }
+          })
+          .subscribe();
+      } else {
+        this.onStorage = (e) => {
+          if (!e.key || e.key.indexOf(NS + 'rows:') !== 0) return;
+          const k = e.key.slice((NS + 'rows:').length);
+          if (!this.cache[k]) return;
+          this.cache[k] = this.readLocal(k);
+          onKind(k, this.materialize(k));
+        };
+        window.addEventListener('storage', this.onStorage);
+      }
+    }
+    unsubscribe() {
+      if (this.channel) this.sb.removeChannel(this.channel);
+      if (this.onStorage) window.removeEventListener('storage', this.onStorage);
+    }
+
+    // --- photos -------------------------------------------------------------------
+    async uploadPhoto(id, dataUrl) {
+      if (!this.remote) return { src: dataUrl };
+      const blob = await (await fetch(dataUrl)).blob();
+      const path = id + '.jpg';
+      const { error } = await this.sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw error;
+      const { data } = this.sb.storage.from(BUCKET).getPublicUrl(path);
+      return { src: data.publicUrl, path };
+    }
+    async removePhotoFile(ph) {
+      if (!this.remote || !ph || !ph.path) return;
+      try { await this.sb.storage.from(BUCKET).remove([ph.path]); } catch (e) { /* le fichier orphelin ne gêne personne */ }
+    }
+  }
+
+  window.QGStore = QGStore;
+})();
