@@ -206,6 +206,12 @@
     snapshot() { const st = this.state; return { theme: st.theme, cat: st.cat, selected: st.selected, spots: st.spots, base: st.base }; }
 
     componentDidMount() {
+      // Installation de l'appli : l'invitation a pu arriver avant le montage (voir index.html).
+      this.installEvt = window.__qgInstall || null;
+      this.onInstallable = (e) => { e.preventDefault(); this.installEvt = e; this.forceUpdate(); };
+      this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.setState({ installHelp: false }); };
+      window.addEventListener('beforeinstallprompt', this.onInstallable);
+      window.addEventListener('appinstalled', this.onInstalled);
       this._prev = this.snapshot();
       this.applyTheme();
       this.timer = setInterval(() => this.setState({ now: Date.now() }), 1000);
@@ -269,6 +275,36 @@
       </span>`;
     }
 
+    // Bouton « Installer l'appli » : invitation native sur Android et ordinateur (Chrome, Edge),
+    // mode d'emploi sur iPhone, où l'installation passe par le menu Partager de Safari.
+    // Caché quand le site est déjà ouvert depuis l'écran d'accueil.
+    isStandalone() {
+      try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; }
+    }
+    async install() {
+      const evt = this.installEvt;
+      if (!evt) { this.setState({ installHelp: !this.state.installHelp }); return; }
+      try {
+        evt.prompt();
+        const choice = await evt.userChoice;
+        if (choice && choice.outcome === 'accepted') this.flash('Appli installée. Elle t’attend sur l’écran d’accueil.');
+      } catch (e) { /* invitation déjà utilisée */ }
+      this.installEvt = null; window.__qgInstall = null; this.forceUpdate();
+    }
+    renderInstall() {
+      if (this.isStandalone()) return null;
+      const ua = navigator.userAgent || '';
+      const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const help = ios
+        ? 'Dans Safari, touche Partager (parfois rangé dans le menu « … »), puis « Sur l’écran d’accueil ». Si le lien s’est ouvert dans WhatsApp ou Messenger, passe d’abord par « Ouvrir dans Safari ».'
+        : 'Ouvre le menu du navigateur (⋮), puis « Installer l’application » ou « Ajouter à l’écran d’accueil ». Si le lien s’est ouvert dans WhatsApp ou Messenger, ouvre-le d’abord dans Chrome.';
+      const open = !this.installEvt && !!this.state.installHelp;
+      return html`<${React.Fragment}>
+        <button onClick=${() => this.install()} aria-expanded=${this.installEvt ? undefined : open} style="min-height:56px;padding:0 24px;border-radius:999px;border:1px solid rgba(243,239,230,.38);background:rgba(8,19,28,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:10px;cursor:pointer" style-hover="border-color:#f3efe6">Installer l’appli <span aria-hidden="true">+</span></button>
+        ${open && html`<p style="flex-basis:100%;margin:0;max-width:44ch;padding:14px 18px;border-radius:20px;background:rgba(8,19,28,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-size:15px;line-height:1.45">${help.replace(/« /g, '« ').replace(/ »/g, ' »').replace(/ \(/g, ' (')}</p>`}
+      <//>`;
+    }
+
     // Bandeau toujours visible tant que les données ne sont pas partagées : sans lui,
     // chacun remplit sa fiche en croyant que les autres la voient.
     renderSyncBanner(st) {
@@ -277,7 +313,7 @@
       const text = remote
         ? 'Connexion à la base impossible : ce que tu modifies n’est pas partagé.'
         : 'Mode test : ce que tu remplis reste sur ce téléphone, la bande ne le voit pas encore.';
-      return html`<div role="status" style="position:sticky;top:0;z-index:1001;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;padding:10px clamp(16px,5vw,64px);background:#f2874a;color:#1b0d04;font-weight:600;font-size:14px;line-height:1.35;text-align:center">
+      return html`<div role="status" style="position:sticky;top:0;z-index:1001;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;padding:calc(10px + env(safe-area-inset-top)) clamp(16px,5vw,64px) 10px;background:#f2874a;color:#1b0d04;font-weight:600;font-size:14px;line-height:1.35;text-align:center">
         <span>${text}</span>
         ${remote && html`<button onClick=${() => this.syncStore()} style="min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid #1b0d04;background:transparent;color:#1b0d04;font-weight:600;font-size:14px;cursor:pointer">Réessayer</button>`}
       </div>`;
@@ -287,6 +323,8 @@
       clearInterval(this.timer); clearTimeout(this.toastT); clearTimeout(this.mapT);
       window.removeEventListener('resize', this.onResize);
       window.removeEventListener('keydown', this.onKey);
+      window.removeEventListener('beforeinstallprompt', this.onInstallable);
+      window.removeEventListener('appinstalled', this.onInstalled);
       this.store.unsubscribe();
       if (this.io) this.io.disconnect();
       if (this.map) { this.map.remove(); this.map = null; }
@@ -835,7 +873,7 @@
         </div>
         <div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(8,19,28,.86) 0%,rgba(8,19,28,.55) 42%,rgba(8,19,28,.5) 58%,rgba(8,19,28,.95) 82%,#08131c 100%)"></div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px clamp(16px,5vw,64px);pointer-events:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:calc(16px + env(safe-area-inset-top)) clamp(16px,5vw,64px) 16px;pointer-events:none">
           <div style="display:flex;align-items:center;gap:12px;pointer-events:auto">
             <span aria-hidden="true" style="width:48px;height:48px;border-radius:50%;background:#f2874a;color:#1b0d04;display:grid;place-items:center;font-size:26px;line-height:1">✻</span>
             <span style="font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase">QG · Annecy</span>
@@ -872,8 +910,9 @@
             <span style="font-size:18px;font-weight:500;color:#c9d1d6">depuis le retour. Les photos, c’est plus bas.</span>
           </div>`}
 
-          <div style="pointer-events:auto">
+          <div style="pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
             <button onClick=${() => this.go('programme')} style="min-height:56px;padding:0 32px;border-radius:999px;border:0;background:#f2874a;color:#1b0d04;font-weight:600;font-size:17px;display:inline-flex;align-items:center;gap:12px;cursor:pointer;transition:transform .2s cubic-bezier(.2,.7,.3,1)" style-hover="transform:translateY(-2px)" style-active="transform:scale(.98)">Voir le programme <span aria-hidden="true">↓</span></button>
+            ${this.renderInstall()}
           </div>
         </div>
       </header>`;
