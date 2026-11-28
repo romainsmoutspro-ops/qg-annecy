@@ -244,6 +244,31 @@
       }
     }
 
+    // Champ d'heure de la fiche : « Choisir l'heure » tant qu'il est vide (sur iPhone, un champ
+    // horaire vide s'affiche sans aucun texte). Le champ natif, invisible, couvre la pilule :
+    // un toucher ouvre la molette du téléphone. Si le navigateur refuse d'ouvrir le sélecteur,
+    // le champ natif devient visible et on tape l'heure.
+    renderTimeField(fd, key, field, aria) {
+      const v = fd[field] || '';
+      const editing = this.state.timeEdit === key;
+      const text = v ? v.replace(':', ' h ').replace(/ h 00$/, ' h') : 'Choisir l’heure';
+      const open = (e) => { const el = e.currentTarget; try { if (el.showPicker) el.showPicker(); } catch (x) { this.setState({ timeEdit: key }); } };
+      const done = () => { if (this.state.timeEdit === key) this.setState({ timeEdit: '' }); };
+      const pill = 'position:relative;display:inline-flex;align-items:center;gap:10px;min-height:52px;min-width:176px;padding:0 18px 0 14px;border-radius:999px;border:1.5px solid ' + (v ? 'var(--acc)' : 'var(--line2)') + ';background:var(--bg);color:var(--ink);cursor:pointer';
+      const native = 'position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;margin:0;padding:0 16px;border:0;border-radius:999px;opacity:' + (editing ? '1' : '0') + ';background:' + (editing ? 'var(--bg)' : 'transparent') + ';color:var(--ink);font-size:16px;cursor:pointer';
+      return html`<span style="display:inline-flex;align-items:center;gap:4px">
+        <label style=${pill}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style="flex:none;color:var(--acc-text)"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          <span style="display:flex;flex-direction:column;gap:2px;line-height:1.1">
+            <span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)">Heure</span>
+            <span style=${'font-size:15px;font-weight:600;color:' + (v ? 'var(--ink)' : 'var(--ink2)')}>${text}</span>
+          </span>
+          <input id=${'f-' + key + '-time'} type="time" value=${v} onChange=${(e) => this.setFD({ [field]: e.target.value })} onClick=${open} onBlur=${done} aria-label=${aria} style=${native} />
+        </label>
+        ${v && html`<button onClick=${() => this.setFD({ [field]: '' })} aria-label=${'Effacer l’' + aria.charAt(0).toLowerCase() + aria.slice(1)} style="width:44px;height:44px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--ink2);font-size:20px;line-height:1;cursor:pointer">×</button>`}
+      </span>`;
+    }
+
     // Bandeau toujours visible tant que les données ne sont pas partagées : sans lui,
     // chacun remplit sa fiche en croyant que les autres la voient.
     renderSyncBanner(st) {
@@ -1372,14 +1397,14 @@
                 <span style=${q}>${fIsMe ? 'Tu arrives quand' + NB + '?' : 'Arrivée prévue' + NB + '?'}</span>
                 <div style="display:flex;flex-wrap:wrap;gap:8px">
                   ${chips(v.dayChips('arriveDay'), 14)}
-                  <input id="f-arrive-time" type="time" value=${fd.arriveTime} onChange=${(e) => this.setFD({ arriveTime: e.target.value })} aria-label="Heure d’arrivée" style=${timeInput} />
+                  ${this.renderTimeField(fd, 'arrive', 'arriveTime', 'Heure d’arrivée')}
                 </div>
               </div>
               <div style="display:flex;flex-direction:column;gap:10px">
                 <span style=${q}>${fIsMe ? 'Et tu repars quand' + NB + '?' : 'Départ prévu' + NB + '?'}</span>
                 <div style="display:flex;flex-wrap:wrap;gap:8px">
                   ${chips(v.dayChips('leaveDay'), 14)}
-                  <input id="f-leave-time" type="time" value=${fd.leaveTime} onChange=${(e) => this.setFD({ leaveTime: e.target.value })} aria-label="Heure de départ" style=${timeInput} />
+                  ${this.renderTimeField(fd, 'leave', 'leaveTime', 'Heure de départ')}
                 </div>
               </div>
               <label style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:600">${fIsMe ? 'Tu pars d’où' + NB + '?' : 'Part d’où' + NB + '?'}
