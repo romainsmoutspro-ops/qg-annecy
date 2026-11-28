@@ -67,10 +67,53 @@
         this.apply(k, { puts, dels: [] });
         await this.write(k, { puts, dels: [] }, true);
       }
+      // Ce que ce téléphone avait saisi en mode local part dans la base partagée, une seule fois.
+      this.migratedCount = 0;
+      if (this.remote) {
+        try { this.migratedCount = await this.migrateLocal(seeds); } catch (e) { /* on réessaiera au prochain chargement */ }
+      }
       const out = {}; KINDS.forEach((k) => { out[k] = this.materialize(k); });
       return out;
     }
     readLocal(k) { try { const v = localStorage.getItem(NS + 'rows:' + k); return v ? JSON.parse(v) : {}; } catch (e) { return {}; } }
+
+    // --- reprise du mode local -------------------------------------------------------
+    // Avant le branchement de Supabase, chaque téléphone gardait ses saisies pour lui.
+    // On envoie ce qui a été ajouté ou modifié ici, sans écraser ce qu'un autre a déjà
+    // changé dans la base. Les photos du mode local restent sur le téléphone (trop lourdes).
+    async migrateLocal(seeds) {
+      let done = false;
+      try { done = localStorage.getItem(NS + 'migrated') === '1'; } catch (e) { return 0; }
+      if (done) return 0;
+      let count = 0;
+      for (const k of KINDS) {
+        if (k === 'photos') continue;
+        const local = this.readLocal(k);
+        const ids = Object.keys(local);
+        if (!ids.length) continue;
+        const seedJson = {};
+        this.toRows(k, (seeds || {})[k]).forEach((r) => { seedJson[r.id] = JSON.stringify(r.data); });
+        const puts = [];
+        ids.forEach((id) => {
+          const loc = local[id];
+          if (!loc || loc.data == null) return;
+          const locJson = JSON.stringify(loc.data);
+          if (seedJson[id] === locJson) return; // jamais touché sur ce téléphone
+          const remote = this.cache[k][id];
+          if (!remote) { puts.push({ id, data: loc.data, sort: Number(loc.sort) || this.nextSort() }); return; }
+          const remoteJson = JSON.stringify(remote.data);
+          if (remoteJson === locJson) return; // déjà identique
+          if (seedJson[id] !== undefined && remoteJson === seedJson[id]) puts.push({ id, data: loc.data, sort: remote.sort });
+        });
+        if (puts.length) {
+          await this.write(k, { puts, dels: [] });
+          this.apply(k, { puts, dels: [] });
+          count += puts.length;
+        }
+      }
+      try { localStorage.setItem(NS + 'migrated', '1'); } catch (e) { /* rien */ }
+      return count;
+    }
 
     // --- écriture ---------------------------------------------------------------
     async write(k, ops, seeding) {

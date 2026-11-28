@@ -141,7 +141,7 @@
       this.mapRef = React.createRef();
       this.fileRef = React.createRef();
       this.state = {
-        now: Date.now(), synced: false,
+        now: Date.now(), synced: false, syncFailed: false,
         people: C.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: C.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [],
         plEditing: false, plDraft: '', tTitle: '', tArtist: '',
         base: this.load('base', C.BASE),
@@ -235,12 +235,27 @@
     async syncStore() {
       try {
         const data = await this.store.load({ people: App.SEED_PEOPLE, ideas: App.SEED_IDEAS });
-        this.setState(Object.assign({ synced: true }, data));
-        this.store.subscribe((k, v) => this.setState({ [k]: v }));
+        this.setState(Object.assign({ synced: true, syncFailed: false }, data));
+        if (!this.subscribed) { this.store.subscribe((k, v) => this.setState({ [k]: v })); this.subscribed = true; }
+        if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
       } catch (e) {
-        this.setState({ synced: false });
+        this.setState({ synced: false, syncFailed: true });
         this.flash('Connexion à la base impossible. Tes modifs ne seront pas partagées.');
       }
+    }
+
+    // Bandeau toujours visible tant que les données ne sont pas partagées : sans lui,
+    // chacun remplit sa fiche en croyant que les autres la voient.
+    renderSyncBanner(st) {
+      const remote = this.store.remote;
+      if (remote && !st.syncFailed) return null;
+      const text = remote
+        ? 'Connexion à la base impossible : ce que tu modifies n’est pas partagé.'
+        : 'Mode test : ce que tu remplis reste sur ce téléphone, la bande ne le voit pas encore.';
+      return html`<div role="status" style="position:sticky;top:0;z-index:1001;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;padding:10px clamp(16px,5vw,64px);background:#f2874a;color:#1b0d04;font-weight:600;font-size:14px;line-height:1.35;text-align:center">
+        <span>${text}</span>
+        ${remote && html`<button onClick=${() => this.syncStore()} style="min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid #1b0d04;background:transparent;color:#1b0d04;font-weight:600;font-size:14px;cursor:pointer">Réessayer</button>`}
+      </div>`;
     }
 
     componentWillUnmount() {
@@ -766,6 +781,7 @@
       const v = this.renderVals(), st = v.st, C = App;
       return html`<div style="position:relative;min-height:100vh;background:var(--bg);color:var(--ink);font-family:'Instrument Sans',system-ui,sans-serif;overflow-x:clip">
         ${this.props.grain !== false && html`<div aria-hidden="true" class="qg-grain"></div>`}
+        ${this.renderSyncBanner(st)}
         ${this.renderHero(v)}
         ${this.renderNav(v)}
         <main>

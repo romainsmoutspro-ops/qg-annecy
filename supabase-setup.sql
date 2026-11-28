@@ -16,6 +16,9 @@ alter table public.qg_items replica identity full;
 
 -- 2. Accès : le site n'a pas de comptes, la clé publique lit et écrit.
 --    Quiconque a l'URL du site peut donc modifier les données : ne la diffuse qu'à la bande.
+-- Les projets Supabase récents ne donnent plus ces droits d'office sur une nouvelle table :
+-- sans cette ligne, la clé publique reçoit « permission denied for table qg_items ».
+grant select, insert, update, delete on table public.qg_items to anon;
 alter table public.qg_items enable row level security;
 drop policy if exists "qg lecture"     on public.qg_items;
 drop policy if exists "qg ajout"       on public.qg_items;
