@@ -1,9 +1,10 @@
-// QG Annecy : application (portage du design Claude Design « QG Annecy.dc.html »).
-// React 18 + htm, sans étape de build. Les données partagées passent par QGStore.
+// QG Annecy : application façon réseau social (portage du canevas « Version réseau social »).
+// React 18 + htm, sans étape de build. Les données partagées passent par QGStore (Supabase).
+// Les formats de données de la v1 sont conservés : rien n'est perdu en passant à cette version.
 (function () {
   const CFG = window.QG_CONFIG || {};
 
-  // --- htm + styles en ligne façon design (style="…", style-hover, style-active) ---
+  // --- htm + styles en ligne (style="…", style-hover, style-active) -----------------------------
   const ruleCache = new Map();
   const sheetEl = document.createElement('style');
   document.head.appendChild(sheetEl);
@@ -51,29 +52,75 @@
   const html = htm.bind(h);
   const NB = ' ';
 
-  // --- styles récurrents du design ------------------------------------------------
-  const S = {
-    section: 'padding:clamp(96px,14vw,160px) clamp(16px,5vw,64px) 0',
-    wrap: 'max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:48px',
-    head: 'display:flex;flex-direction:column;gap:24px',
-    eyebrow: 'display:flex;align-items:center;gap:16px;font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)',
-    h2: "margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(56px,13vw,168px);line-height:.84;text-transform:uppercase;text-wrap:balance",
-    lead: 'margin:0;max-width:52ch;font-size:18px;line-height:1.5;color:var(--ink2);text-wrap:pretty',
-    h3: "margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:40px;line-height:.9;text-transform:uppercase",
-    input: 'width:100%;min-height:48px;padding:12px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:16px;font-weight:400',
-    label: 'display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:600;color:var(--ink2)',
-    btn: 'min-height:52px;padding:0 24px;border-radius:999px;border:0;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:16px;cursor:pointer',
-    btnSm: 'min-height:48px;padding:0 20px;border-radius:999px;border:0;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:15px;cursor:pointer',
-    ghost: 'min-height:52px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:var(--ink2);font-weight:600;font-size:16px;cursor:pointer',
-    link: 'min-height:44px;padding:0;border:0;background:none;color:var(--ink);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:4px;cursor:pointer',
-    chipBtn: (c, extra) => `min-height:44px;padding:0 ${extra || 16}px;border-radius:999px;border:1.5px solid ${c.bd};background:${c.bg};color:${c.fg};font-weight:600;font-size:14px;cursor:pointer`
+  // --- icônes au trait -----------------------------------------------------------------------
+  const I = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+    cal: 'M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM8 3v4M16 3v4M3 10h18',
+    plus: 'M12 5v14M5 12h14',
+    wallet: 'M6 6h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM3 10h18M16 15h2',
+    user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.5-3.5',
+    sliders: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM9 10.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 16.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z',
+    snow: 'M12 2v20M4.9 7l14.2 10M4.9 17 19.1 7M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5',
+    back: 'M19 12H5M11 6l-6 6 6 6',
+    mountain: 'm2 20 7-11 4 6 3-4 6 9z',
+    cup: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2M8 3v2M12 3v2',
+    pot: 'M4 11h16a8 8 0 0 1-16 0zM8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5',
+    bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z',
+    euro: 'M17 6.5A6.5 6.5 0 0 0 7.6 9M17 17.5A6.5 6.5 0 0 1 7.6 15M5 10.5h8M5 13.5h8',
+    image: 'M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9 8a1.8 1.8 0 1 0 0 3.6A1.8 1.8 0 0 0 9 8zM21 16l-5-5-9 9',
+    quote: 'M7 7h4v4c0 3-1.5 5-4 6M14 7h4v4c0 3-1.5 5-4 6',
+    clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+    pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+    wifi: 'M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
+    eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    copy: 'M10.5 8h7A2.5 2.5 0 0 1 20 10.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 8 17.5v-7A2.5 2.5 0 0 1 10.5 8zM16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2',
+    map: 'm9 4-6 2.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
+    music: 'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    flag: 'M5 21V4h11l-2 4 2 4H5',
+    logout: 'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10',
+    replay: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4',
+    chevron: 'm9 6 6 6-6 6',
+    up: 'm6 15 6-6 6 6',
+    check: 'm5 12.5 4.5 4.5L19 7.5',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+    zoom: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+    pen: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4',
+    share: 'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
+    bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+    walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
+    flame: 'M12 21c-4 0-7-2.8-7-6.6 0-3.2 2.3-5.4 4-7.4.4 2 1.4 3 2.6 3.6C11.5 7.4 13 5 15.5 3c-.2 3 1.2 4.6 2.5 6.3 1 1.3 1.5 2.8 1.5 4.6C19.5 18 16 21 12 21z'
   };
-  const Eyebrow = (num, label) => html`<div style=${S.eyebrow}><span style="color:var(--acc-text)">${num}</span><span style="width:40px;height:1px;background:var(--line2)"></span><span>${label}</span></div>`;
+  const Ico = (d, size, sw, extra) => html`<svg aria-hidden="true" width=${size || 22} height=${size || 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${sw || 2} strokeLinecap="round" strokeLinejoin="round" style=${'flex:none;' + (extra || '')}><path d=${d} /></svg>`;
+  const Dots = (color) => html`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill=${color || 'currentColor'}><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg>`;
+  const Flame = (on) => html`<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill=${on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d=${I.flame} /></svg>`;
+  const Av = (a, size, font, extra) => html`<span aria-hidden="true" style=${`width:${size}px;height:${size}px;flex:none;border-radius:50%;overflow:hidden;background:${a.bg};color:${a.fg};display:grid;place-items:center;font-weight:800;font-size:${font}px;${extra || ''}`}>${a.photo ? html`<img src=${a.photo} alt="" style="width:100%;height:100%;object-fit:cover" />` : a.initial}</span>`;
+
+  // --- styles récurrents ----------------------------------------------------------------------
+  const S = {
+    h1: 'margin:0;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-0.02em',
+    h2: 'margin:0;font-size:17px;font-weight:700',
+    sub: 'margin:0;font-size:15px;line-height:1.4;color:var(--heroink2)',
+    label: 'font-size:12px;font-weight:600;color:var(--ink2)',
+    field: 'display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ink2)',
+    line: 'min-height:44px;border:0;border-bottom:1.5px solid var(--line);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--ink);padding:0;outline:none;border-radius:0',
+    box: 'min-height:46px;padding:0 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;outline:none',
+    cta: 'min-height:56px;border-radius:20px;border:0;background:var(--pri);color:#ffffff;font-weight:700;font-size:16px;cursor:pointer',
+    ghost: 'min-height:52px;border-radius:18px;border:0;background:var(--bg2);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer',
+    card: 'border-radius:26px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 30px var(--shadow)',
+    icoBtn: 'width:44px;height:44px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--ink2);display:grid;place-items:center;cursor:pointer',
+    tile: (bg, fg, size) => `width:${size || 48}px;height:${size || 48}px;flex:none;border-radius:16px;background:${bg};color:${fg};display:grid;place-items:center`,
+    chip: (on, solid) => `min-height:40px;padding:0 14px;border-radius:12px;border:0;background:${on ? (solid ? 'var(--pri)' : 'var(--accsoft)') : 'var(--bg2)'};color:${on ? (solid ? '#ffffff' : 'var(--acctext)') : 'var(--ink2)'};font-weight:600;font-size:14px;cursor:pointer`
+  };
+  const TINTS = [['#e7eefc', '#3f51e6'], ['#ecebff', '#5a48d6'], ['#ffe8f0', '#c81e5c'], ['#e3f0ff', '#1d5fc4']];
 
   class App extends React.Component {
-    static SECTIONS = [['programme', '01', 'Prog'], ['bande', '02', 'Bande'], ['tricount', '03', 'Sous'], ['photos', '04', 'Photos'], ['punchlines', '05', 'Mur'], ['carte', '06', 'Carte'], ['playlist', '07', 'Son']];
     static TAGS = ['Voiture', 'Bouffe', 'Boissons', 'Enceinte', 'Jeux', 'Matériel'];
-    static STATUS = ['confirmé', 'à confirmer', 'absent'];
+    static STATUS = [['confirmé', 'Oui'], ['à confirmer', 'Peut-être'], ['absent', 'Non']];
+    static TITLES = ['L’orga', 'Chef raclette', 'Le DJ', 'Délégation niçoise', 'Reine du vin chaud', 'Champion de luge'];
     static D_START = '2026-12-11T16:00:00+01:00';
     static D_END = '2026-12-14T11:00:00+01:00';
     static BASE = { lat: 45.8890, lng: 6.1225 };
@@ -102,86 +149,115 @@
       { id: 'i4', text: 'Resto savoyard, réservé pour dix', by: '', votes: [], at: 4 },
       { id: 'i5', text: 'Tournée des bars, quai Perrière', by: '', votes: [], at: 5 }
     ];
-    static SLOTS = { matin: ['09:30', 'Matin'], midi: ['12:30', 'Midi'], aprem: ['15:00', 'Après-midi'], soir: ['19:30', 'Soir'] };
+    static SLOTS = { matin: ['09:30', 'Matin', 'bag'], midi: ['12:30', 'Midi', 'pot'], aprem: ['15:00', 'Après-midi', 'walk'], soir: ['19:30', 'Soir', 'cup'] };
     static HINTS = {
-      first: { aprem: 'Les premiers arrivés posent les sacs. Quelqu’un s’occupe des courses pour la raclette ?', soir: 'Premier soir : fondue ou raclette à l’Airbnb, le temps que tout le monde débarque.' },
+      first: { aprem: 'Les premiers arrivés posent les sacs.', soir: 'Premier soir : fondue ou raclette au QG ?' },
       mid: {
-        matin: ['Marché de la vieille ville, croissants, réveil en douceur.', 'Grasse mat’ collective ou balade le long des canaux ?'],
-        midi: ['Resto savoyard ? Il faudra réserver pour dix.', 'Restes de fromage, ou on ressort ?'],
-        aprem: ['Vieille ville, canaux et chalets du marché de Noël.', 'Tour du lac à pied, ou sieste stratégique.'],
-        soir: ['Vin chaud au marché de Noël, puis bars du quai Perrière ?', 'La grosse soirée. Quelqu’un a une idée ?']
+        matin: ['Marché de la vieille ville, croissants.', 'Ski au Semnoz pour les courageux ?'],
+        midi: ['Resto savoyard ? Réserver pour dix.', 'Restes de fromage, ou on ressort ?'],
+        aprem: ['Vieille ville, canaux et marché de Noël.', 'Luge, raquettes ou sieste stratégique.'],
+        soir: ['Vin chaud au marché de Noël ?', 'La grosse soirée. Une idée ?']
       },
-      last: { matin: 'Rangement de l’Airbnb. Tout le monde. Oui, toi aussi.', midi: 'Dernier repas ensemble avant la route.' }
+      last: { matin: 'Rangement du QG. Tout le monde.', midi: 'Dernier repas ensemble avant la route.' }
     };
-    static CATS = { noel: 'Noël', balade: 'Vieille ville', restos: 'Savoyard', bars: 'Bars & soirées', vues: 'Lac & vues', neige: 'Neige' };
+    static CATS = { noel: 'Noël', balade: 'Vieille ville', restos: 'Savoyard', bars: 'Bars', vues: 'Lac & vues', neige: 'Neige' };
+    static CAT_COLORS = { noel: '#d42a6a', balade: '#5a48d6', restos: '#e06b2a', bars: '#9c1b50', vues: '#1d5fc4', neige: '#3f51e6' };
     static SPOTS = [
-      { id: 'n1', cat: 'noel', name: 'Marché de Noël, quai de Vicenza', lat: 45.8996, lng: 6.1292, desc: 'Près de 200 chalets entre le quartier du Lac et les quais. Ouvert jusqu’à 22 h du jeudi au samedi.' },
+      { id: 'n1', cat: 'noel', name: 'Marché de Noël, quai de Vicenza', lat: 45.8996, lng: 6.1292, desc: 'Près de 200 chalets entre le quartier du Lac et les quais. Vin chaud obligatoire.' },
       { id: 'n2', cat: 'noel', name: 'Jardins de l’Europe', lat: 45.9000, lng: 6.1335, desc: 'La zone festive : chalets gourmands et patinoire face au lac.' },
-      { id: 'n3', cat: 'noel', name: 'Illuminations de la vieille ville', lat: 45.8980, lng: 6.1230, desc: 'Projections sur la porte Sainte-Claire et Notre-Dame-de-Liesse, tous les soirs de 17 h à 23 h 45.' },
-      { id: 'n4', cat: 'noel', name: 'Château de Menthon-Saint-Bernard', lat: 45.8555, lng: 6.2010, desc: 'Déguisé en château du Père Noël pour les fêtes. Pour les âmes d’enfant.', time: '≈ 20 min en voiture' },
+      { id: 'n3', cat: 'noel', name: 'Illuminations de la vieille ville', lat: 45.8980, lng: 6.1230, desc: 'Projections sur la porte Sainte-Claire et Notre-Dame-de-Liesse, le soir.' },
+      { id: 'n4', cat: 'noel', name: 'Château de Menthon-Saint-Bernard', lat: 45.8555, lng: 6.2010, desc: 'Déguisé en château du Père Noël pour les fêtes.', time: '≈ 20 min en voiture' },
       { id: 'b1', cat: 'balade', name: 'Palais de l’Isle', lat: 45.8987, lng: 6.1266, desc: 'L’ancienne prison posée sur le Thiou. LA carte postale d’Annecy.' },
-      { id: 'b2', cat: 'balade', name: 'Pont des Amours', lat: 45.9013, lng: 6.1336, desc: 'Cliché assumé. Photo de groupe obligatoire, bisous facultatifs.' },
+      { id: 'b2', cat: 'balade', name: 'Pont des Amours', lat: 45.9013, lng: 6.1336, desc: 'Cliché assumé. Photo de groupe obligatoire.' },
       { id: 'b3', cat: 'balade', name: 'Les canaux du Thiou', lat: 45.8992, lng: 6.1245, desc: 'Le tour de la vieille ville au fil de l’eau, entre deux vins chauds.' },
       { id: 'r1', cat: 'restos', name: 'Rue Sainte-Claire', lat: 45.8984, lng: 6.1222, desc: 'Arcades, fondues et raclettes. Réserver pour dix, ou attendre pour dix.' },
       { id: 'r2', cat: 'restos', name: 'Marché de la vieille ville', lat: 45.8995, lng: 6.1238, desc: 'Mardi, vendredi et dimanche matin. Le fromage pour la raclette, c’est ici.' },
-      { id: 'r3', cat: 'restos', name: 'Thônes, pays du reblochon', lat: 45.8818, lng: 6.3248, desc: 'Le reblochon fermier à la source, si quelqu’un a une voiture et du courage.', time: '≈ 35 min en voiture' },
-      { id: 't1', cat: 'bars', name: 'Quai Perrière', lat: 45.8993, lng: 6.1250, desc: 'Les bars au bord du Thiou. Spritz en été, vin chaud en décembre.' },
+      { id: 'r3', cat: 'restos', name: 'Thônes, pays du reblochon', lat: 45.8818, lng: 6.3248, desc: 'Le reblochon fermier à la source. La mission officielle du week-end.', time: '≈ 35 min en voiture' },
+      { id: 't1', cat: 'bars', name: 'Quai Perrière', lat: 45.8993, lng: 6.1250, desc: 'Les bars au bord du Thiou. Vin chaud en décembre.' },
       { id: 't2', cat: 'bars', name: 'Quai de l’Évêché', lat: 45.8983, lng: 6.1262, desc: 'L’autre rive du canal. Même ambiance, un peu moins de monde.' },
       { id: 'v1', cat: 'vues', name: 'Le Pâquier', lat: 45.9008, lng: 6.1320, desc: 'La grande pelouse face au lac et aux sommets enneigés.' },
-      { id: 'v2', cat: 'vues', name: 'Plage d’Albigny', lat: 45.9040, lng: 6.1478, desc: 'Le lac en hiver, lumière rasante. Pour les braves du bain polaire.' },
-      { id: 's1', cat: 'neige', name: 'Le Semnoz', lat: 45.8085, lng: 6.1040, desc: 'La station la plus proche : luge, raquettes et Mont-Blanc en face si le ciel est d’accord.', time: '≈ 35 min en voiture' },
+      { id: 'v2', cat: 'vues', name: 'Plage d’Albigny', lat: 45.9040, lng: 6.1478, desc: 'Le lac en hiver. Pour les braves du bain polaire.' },
+      { id: 's1', cat: 'neige', name: 'Le Semnoz', lat: 45.8085, lng: 6.1040, desc: 'La station la plus proche : luge, raquettes et Mont-Blanc en face.', time: '≈ 35 min en voiture' },
       { id: 's2', cat: 'neige', name: 'La Clusaz', lat: 45.9045, lng: 6.4235, desc: 'Le vrai ski, pour ceux qui ont envie de se lever tôt.', time: '≈ 50 min en voiture' }
     ];
-    static EMPTY_SPOT = { name: '', cat: 'bars', desc: '', addr: '' };
+    static EMPTY_SPOT = { name: '', cat: 'restos', desc: '', addr: '' };
+    static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, idea: '', iday: '', imoment: 'soir', error: '' };
 
     constructor(props) {
       super(props);
-      const C = App;
       this.store = new window.QGStore(CFG);
       this.mapRef = React.createRef();
       this.fileRef = React.createRef();
+      this.avatarRef = React.createRef();
+      this.rootRef = React.createRef();
+      this.animT = [];
+      try { this.reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { this.reduced = false; }
+      let apercu = null;
+      try { apercu = new URLSearchParams(location.search).get('apercu'); } catch (e) { apercu = null; }
+      this.apercu = ['avant', 'live', 'fini'].includes(apercu) ? apercu : null;
+      const me = this.load('me', null);
+      const ua = navigator.userAgent || '';
+      this.isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       this.state = {
         now: Date.now(), synced: false, syncFailed: false,
-        people: C.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: C.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [],
-        plEditing: false, plDraft: '', tTitle: '', tArtist: '',
-        base: this.load('base', C.BASE),
-        me: this.load('me', null),
-        theme: this.load('theme', props.modeParDefaut === 'clair' ? 'light' : 'dark'),
-        day: 0, wide: false, active: null,
-        sheet: null, formFor: null, fdraft: null, toast: null,
-        newPerson: '', ideaDraft: '',
-        slotEditing: null, slotDraft: '',
-        eLabel: '', eAmount: '', ePayer: '', eFor: null, eError: '',
-        dragging: false, lightbox: null,
-        qOpen: false, qText: '', qAuthor: '', qMoment: '',
-        cat: 'all', selected: 'home',
-        sOpen: false, sDraft: C.EMPTY_SPOT, placing: false, sBusy: false,
-        weather: null
+        people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [],
+        me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
+        base: this.load('base', App.BASE),
+        screen: me ? 'accueil' : 'onb', prev: 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
+        sheet: null, target: null, lightbox: '', toast: '', busy: false,
+        search: '', sort: 'recent', tab: 'tout', day: null,
+        pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
+        infosEdit: false, infosDraft: null, wifiShown: false, copied: '',
+        cat: 'all', selected: 'home', sOpen: false, sDraft: App.EMPTY_SPOT, sBusy: false, placing: false,
+        slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
+        anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false
       };
     }
 
-    // Préférences propres à ce téléphone (identité, thème, position du QG) : localStorage.
+    // ---------- stockage local (propre à ce téléphone) ----------
     load(k, fb) { try { const v = localStorage.getItem(App.LOCAL + k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } }
     save(k, v) { try { localStorage.setItem(App.LOCAL + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
-    // Données partagées : écriture optimiste puis envoi au store (Supabase ou local).
+    // ---------- données partagées : écriture optimiste puis envoi à Supabase ----------
     commit(k, v, msg) {
       const ops = this.store.diff(k, this.state[k], v);
       this.store.apply(k, ops);
       this.setState({ [k]: v });
       if (msg) this.flash(msg);
-      this.store.write(k, ops).catch(() => {
-        this.flash(k === 'photos' && !this.store.remote ? 'Plus de place pour les photos en mode local. Il faut brancher Supabase.' : 'Pas réussi à enregistrer. Vérifie ta connexion et réessaie.');
-      });
+      this.store.write(k, ops).catch(() => this.flash('Pas réussi à enregistrer. Vérifie ta connexion et réessaie.'));
       return true;
     }
-    flash(msg) { clearTimeout(this.toastT); this.setState({ toast: msg }); this.toastT = setTimeout(() => this.setState({ toast: null }), 2800); }
-    requireMe(fn) { if (this.state.me) fn(); else { this.pending = fn; this.setState({ sheet: 'who' }); } }
+    // Message éphémère : entrée douce, puis sortie animée avant de disparaître.
+    flash(msg) {
+      clearTimeout(this.toastT); clearTimeout(this.toastOutT);
+      this.setState({ toast: msg, toastOut: false });
+      this.toastT = setTimeout(() => {
+        this.setState({ toastOut: true });
+        this.toastOutT = setTimeout(() => this.setState({ toast: '', toastOut: false }), this.reduced ? 0 : 200);
+      }, 2600);
+    }
     uid(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+    meP() { return this.state.people.find((p) => p.name === this.state.me) || null; }
+    pName(n) { return this.state.people.find((p) => p.name === n) || null; }
+    av(p, name) {
+      const i = p ? this.state.people.indexOf(p) : -1;
+      const t = TINTS[(i < 0 ? (name || '?').charCodeAt(0) : i) % TINTS.length];
+      return { bg: t[0], fg: t[1], initial: ((p && p.name) || name || '?').charAt(0).toUpperCase(), photo: (p && p.photo) || '' };
+    }
+    fmtTime(t) { return t ? t.replace(':', ' h ').replace(/ h 00$/, ' h') : ''; }
+    eur(n) { return (n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
+    ago(at) {
+      if (!at || at < 1e12) return 'avant le week-end';
+      const m = Math.round((this.state.now - at) / 60000);
+      if (m < 1) return 'à l’instant'; if (m < 60) return 'il y a ' + m + ' min';
+      const h = Math.round(m / 60); if (h < 24) return 'il y a ' + h + ' h';
+      const d = Math.round(h / 24); return d === 1 ? 'hier' : 'il y a ' + d + ' jours';
+    }
 
+    // ---------- dates du week-end ----------
     dates() {
       const ds = new Date(App.D_START), de = new Date(App.D_END);
-      const s = new Date(this.props.dateDepart || ds), e = new Date(this.props.dateRetour || de);
+      const s = new Date(CFG.dateDepart || ds), e = new Date(CFG.dateRetour || de);
       return { start: isNaN(s) ? ds : s, end: isNaN(e) ? de : e };
     }
     dayKey(d) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
@@ -190,6 +266,292 @@
       for (let i = 0; i < 7; i++) { const d = new Date(start.getTime() + i * 864e5), k = this.dayKey(d); if (k > endK) break; out.push({ key: k, date: d }); }
       return out.length ? out : [{ key: this.dayKey(start), date: start }];
     }
+    fd(d, o) { return new Intl.DateTimeFormat('fr-FR', Object.assign({ timeZone: 'Europe/Paris' }, o)).format(d); }
+    dayShort(d) { const w = this.fd(d, { weekday: 'short' }); return w.charAt(0).toUpperCase() + w.slice(1).replace('.', '') + '.'; }
+    dayLabel(key) { const d = this.dayList().find((x) => x.key === key); return d ? this.dayShort(d.date) + ' ' + this.fd(d.date, { day: 'numeric' }) : ''; }
+    slotKeys(i, n) { return n === 1 ? ['matin', 'midi', 'aprem', 'soir'] : i === 0 ? ['aprem', 'soir'] : i === n - 1 ? ['matin', 'midi'] : ['matin', 'midi', 'aprem', 'soir']; }
+    autoPhase() { const { start, end } = this.dates(), n = Date.now(); return n < start ? 'avant' : n < end ? 'live' : 'fini'; }
+    phase() { return this.state.phaseOverride || this.apercu || this.autoPhase(); }
+
+    // ---------- cycle de vie ----------
+    componentDidMount() {
+      this.installEvt = window.__qgInstall || null;
+      this.onInstallable = (e) => { e.preventDefault(); this.installEvt = e; this.forceUpdate(); };
+      this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.forceUpdate(); };
+      window.addEventListener('beforeinstallprompt', this.onInstallable);
+      window.addEventListener('appinstalled', this.onInstalled);
+      this.onKey = (e) => { if (e.key !== 'Escape') return; if (this.state.lightbox) this.closeLightbox(); else if (this.state.sheet) this.closeSheet(); };
+      window.addEventListener('keydown', this.onKey);
+      this.lastPhase = this.phase();
+      this.timer = setInterval(() => this.tick(), 20000);
+      this.syncStore();
+      this.applyChrome();
+      this.runAnims();
+      this.syncDemo();
+      if (!this.load('base', null)) this.locateBase();
+    }
+    componentWillUnmount() {
+      clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT);
+      this.clearAnim();
+      window.removeEventListener('keydown', this.onKey);
+      window.removeEventListener('beforeinstallprompt', this.onInstallable);
+      window.removeEventListener('appinstalled', this.onInstalled);
+      this.store.unsubscribe();
+      if (this.map) { this.map.remove(); this.map = null; }
+    }
+    componentDidUpdate(prevProps, prevState) {
+      if (prevState.screen !== this.state.screen || prevState.onbStep !== this.state.onbStep) {
+        try { window.scrollTo(0, 0); } catch (e) { /* rien */ }
+      }
+      if (this.state.screen === 'carte' && !this.map) this.waitMap(0);
+      if (this.state.screen !== 'carte' && this.map) { try { this.map.remove(); } catch (e) { /* rien */ } this.map = null; this.marks = []; }
+      if (this.map && (prevState.cat !== this.state.cat || prevState.selected !== this.state.selected || prevState.spots !== this.state.spots || prevState.base !== this.state.base)) this.drawMarkers();
+      if (this.map && prevState.dark !== this.state.dark) { this.styleMap(); this.drawMarkers(); }
+      this.applyChrome();
+      this.runAnims();
+      this.syncDemo();
+    }
+    tick() {
+      this.setState({ now: Date.now() });
+      const p = this.phase();
+      if (p !== this.lastPhase && !this.state.anim) {
+        this.lastPhase = p;
+        if (p === 'live') this.startAnim('live'); else if (p === 'fini') this.startAnim('fin');
+      }
+    }
+    async syncStore() {
+      try {
+        const data = await this.store.load({ people: App.SEED_PEOPLE, ideas: App.SEED_IDEAS });
+        this.setState(Object.assign({ synced: true, syncFailed: false }, data));
+        if (!this.subscribed) { this.store.subscribe((k, v) => this.setState({ [k]: v })); this.subscribed = true; }
+        if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
+        this.maybePlayPhaseAnim();
+      } catch (e) {
+        this.setState({ synced: false, syncFailed: true });
+        this.flash('Connexion à la base impossible. Tes modifs ne seront pas partagées.');
+      }
+    }
+    // Les animations d'ouverture et de fin se jouent une fois par téléphone.
+    maybePlayPhaseAnim() {
+      if (this.apercu) { if (this.apercu === 'live') this.startAnim('live'); if (this.apercu === 'fini') this.startAnim('fin'); return; }
+      const p = this.autoPhase();
+      if (p === 'live' && !this.load('seenLive', false)) { this.save('seenLive', true); this.startAnim('live'); }
+      if (p === 'fini' && !this.load('seenFin', false)) { this.save('seenFin', true); this.startAnim('fin'); }
+    }
+    applyChrome() {
+      const t = this.theme();
+      try {
+        if (document.body.style.background !== t.app) document.body.style.background = t.app;
+        const m = document.querySelector('meta[name="theme-color"]');
+        if (m && m.getAttribute('content') !== t.app) m.setAttribute('content', t.app);
+      } catch (e) { /* rien */ }
+    }
+
+    // ---------- animations (Web Animations API, rien de bloquant) ----------
+    runAnims() {
+      const root = this.rootRef.current;
+      if (!root || this.reduced || typeof root.animate !== 'function') return;
+      const fresh = (sel) => Array.from(root.querySelectorAll(sel)).filter((el) => !el.hasAttribute('data-on'));
+      const go = (el, frames, opts) => { el.setAttribute('data-on', '1'); try { el.animate(frames, opts); } catch (e) { /* ignorée */ } };
+      fresh('[data-flake]').forEach((el) => {
+        const fall = Number(el.getAttribute('data-fall')) || 860, dur = Number(el.getAttribute('data-dur')) || 7000, dx = Number(el.getAttribute('data-dx')) || 0;
+        go(el, [{ transform: 'translate(0,0)' }, { transform: 'translate(' + dx + 'px,' + fall + 'px)' }], { duration: dur, iterations: Infinity, delay: -Math.random() * dur, easing: 'linear' });
+      });
+      fresh('[data-swing]').forEach((el) => go(el, [{ transform: 'rotate(0)' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(0)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out', endDelay: 900 }));
+      fresh('[data-slide]').forEach((el) => go(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 250 + Number(el.getAttribute('data-slide')) * 260, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
+      fresh('[data-rise]').forEach((el) => go(el, [{ transform: 'translateY(90px)' }, { transform: 'none' }], { duration: 1000, delay: Number(el.getAttribute('data-rise')) * 180, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
+      fresh('[data-pulse]').forEach((el) => go(el, [{ transform: 'scale(1)', opacity: 0.8 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 1300, iterations: Infinity, easing: 'ease-out' }));
+      fresh('[data-shimmer]').forEach((el) => go(el, [{ opacity: 0.25, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'translateX(8px)' }, { opacity: 0.25, transform: 'translateX(-8px)' }], { duration: 2200 + Number(el.getAttribute('data-shimmer')) * 300, iterations: Infinity, easing: 'ease-in-out' }));
+    }
+    clearAnim() { (this.animT || []).forEach(clearTimeout); this.animT = []; }
+    startAnim(kind) {
+      this.clearAnim();
+      const from = kind === 'live' ? 'avant' : 'live', to = kind === 'live' ? 'live' : 'fini';
+      const T = this.reduced ? [20, 60, 100, 140, 900, 1200] : [60, 820, 2500, 2600, 4400, 5100];
+      const at = (ms, fn) => this.animT.push(setTimeout(fn, ms));
+      this.setState({ anim: kind, animStage: 0, phaseOverride: from, sheet: null, lightbox: '' });
+      at(T[0], () => this.setState({ animStage: 1 }));
+      at(T[1], () => this.setState({ animStage: 2 }));
+      at(T[2], () => this.setState({ animStage: 3 }));
+      at(T[3], () => this.setState((s) => ({ phaseOverride: this.apercu ? to : null, screen: s.screen === 'onb' ? 'onb' : 'accueil' })));
+      at(T[4], () => this.setState({ animStage: 4 }));
+      at(T[5], () => { this.lastPhase = this.phase(); this.setState({ anim: null, animStage: 0 }); this.flash(kind === 'live' ? 'Le QG est ouvert. Bon week-end' + NB + '!' : 'Merci la bande. À l’année prochaine' + NB + '!'); });
+    }
+
+    // ---------- navigation ----------
+    // Se déconnecter : ce téléphone oublie qui tu es et revient à la page d'entrée. Rien n'est effacé dans la base.
+    logout() {
+      try { localStorage.removeItem(App.LOCAL + 'me'); localStorage.removeItem(App.LOCAL + 'onboarded'); } catch (e) { /* rien */ }
+      this.setState({ me: null, pick: null, fiche: null, prof: null, screen: 'onb', onbStep: 0, onbReturn: null, sheet: null, target: null });
+    }
+    go(screen, extra) { this.setState((s) => Object.assign({ prev: s.screen === 'onb' ? 'accueil' : s.screen, screen, sheet: null, target: null }, extra || {})); }
+    // Feuilles et photo en grand : on joue l'animation de sortie avant de démonter.
+    openSheet(sheet, target) { clearTimeout(this.sheetT); this.setState((s) => ({ sheet, target: target === undefined ? s.target : target, sheetOut: false })); }
+    closeSheet() {
+      if (!this.state.sheet) return;
+      clearTimeout(this.sheetT);
+      if (this.reduced) { this.setState({ sheet: null, target: null, sheetOut: false }); return; }
+      this.setState({ sheetOut: true });
+      this.sheetT = setTimeout(() => this.setState({ sheet: null, target: null, sheetOut: false }), 200);
+    }
+    closeLightbox() {
+      if (!this.state.lightbox) return;
+      clearTimeout(this.lbT);
+      if (this.reduced) { this.setState({ lightbox: '', lightboxOut: false }); return; }
+      this.setState({ lightboxOut: true });
+      this.lbT = setTimeout(() => this.setState({ lightbox: '', lightboxOut: false }), 180);
+    }
+    syncDemo() {
+      const on = this.state.screen === 'onb' && this.state.onbStep === 1;
+      if (on && !this.demoT) this.demoT = setInterval(() => this.setState((s) => ({ demoStep: (s.demoStep + 1) % 4 })), 1500);
+      if (!on && this.demoT) { clearInterval(this.demoT); this.demoT = null; }
+    }
+    copy(text, key) {
+      const ok = () => { this.setState({ copied: key }); clearTimeout(this.copyT); this.copyT = setTimeout(() => this.setState({ copied: '' }), 2000); };
+      const ko = () => this.flash('Copie impossible ici. Garde le doigt appuyé sur le texte.');
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, ko); else ko(); } catch (e) { ko(); }
+    }
+    isStandalone() { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; } }
+    async install() {
+      const evt = this.installEvt; if (!evt) return false;
+      try { evt.prompt(); const c = await evt.userChoice; if (c && c.outcome === 'accepted') this.flash('Appli installée. Elle t’attend sur l’écran d’accueil.'); } catch (e) { /* déjà utilisée */ }
+      this.installEvt = null; window.__qgInstall = null; this.forceUpdate(); return true;
+    }
+
+    // ---------- fiche et profil ----------
+    loadFiche() {
+      const p = this.meP(); if (!p) return;
+      this.setState({
+        fiche: { status: p.status, arriveDay: p.arriveDay || '', arriveTime: p.arriveTime || '', leaveDay: p.leaveDay || '', leaveTime: p.leaveTime || '', tags: (p.tags || []).slice() },
+        prof: { badge: p.badge || '', from: p.from || '', photo: p.photo || '', photoPath: p.photoPath || '' }
+      });
+    }
+    setFiche(patch) { this.setState((s) => ({ fiche: Object.assign({}, s.fiche, patch) })); }
+    saveFiche(msg) {
+      const p = this.meP(), f = this.state.fiche; if (!p || !f) return;
+      this.commit('people', this.state.people.map((x) => x.id !== p.id ? x : Object.assign({}, x, { status: f.status, arriveDay: f.arriveDay, arriveTime: f.arriveTime, leaveDay: f.leaveDay, leaveTime: f.leaveTime, tags: f.tags.slice() })), msg);
+    }
+    async onAvatar(file) {
+      if (!file || !/^image\//.test(file.type)) return;
+      this.setState({ busy: true }); this.flash('Envoi de ta photo…');
+      try {
+        const up = await this.store.uploadPhoto(this.uid('av'), await this.shrink(file, 480));
+        this.setState((s) => ({ prof: Object.assign({}, s.prof, { photo: up.src, photoPath: up.path || '' }), busy: false }));
+        this.flash('Photo prête. Enregistre ton profil.');
+      } catch (e) { this.setState({ busy: false }); this.flash('L’envoi a échoué. Vérifie ta connexion.'); }
+    }
+    saveProfil() {
+      const p = this.meP(), pr = this.state.prof; if (!p || !pr) return;
+      if (p.photoPath && p.photoPath !== pr.photoPath) this.store.removePhotoFile({ path: p.photoPath });
+      this.commit('people', this.state.people.map((x) => x.id !== p.id ? x : Object.assign({}, x, { badge: pr.badge.trim(), from: pr.from.trim(), photo: pr.photo, photoPath: pr.photoPath })), 'Profil mis à jour.');
+      this.go('moi');
+    }
+
+    // ---------- publication ----------
+    setPub(patch) { this.setState((s) => ({ pub: Object.assign({}, s.pub, patch, { error: '' }) })); }
+    shrink(file, max) {
+      return new Promise((res, rej) => {
+        const url = URL.createObjectURL(file), img = new Image();
+        img.onload = () => {
+          const r = Math.min(1, (max || 1280) / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = rej; img.src = url;
+      });
+    }
+    async publish() {
+      const s = this.state, p = s.pub, me = s.me, now = Date.now();
+      const names = s.people.filter((x) => x.status !== 'absent').map((x) => x.name);
+      const fail = (error) => this.setState({ pub: Object.assign({}, p, { error }) });
+      if (p.type === 'photo') {
+        if (!p.files.length) return fail('Choisis au moins une photo.');
+        this.setState({ busy: true }); this.flash(p.files.length > 1 ? 'Envoi de ' + p.files.length + ' photos…' : 'Envoi de la photo…');
+        const out = []; let failed = 0;
+        for (const f of p.files) {
+          try {
+            const id = this.uid('ph');
+            const up = await this.store.uploadPhoto(id, await this.shrink(f.file, 1280));
+            out.push({ id, by: me, at: Date.now(), src: up.src, path: up.path || '', caption: p.caption.trim(), place: p.place.trim(), likes: [] });
+          } catch (e) { failed++; }
+        }
+        p.files.forEach((f) => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } });
+        this.setState({ busy: false });
+        if (!out.length) return fail('L’envoi a échoué. Vérifie ta connexion et réessaie.');
+        this.commit('photos', out.concat(this.state.photos));
+        return this.finishPub((out.length > 1 ? out.length + ' photos publiées.' : 'Photo publiée.') + (failed ? ' ' + failed + ' n’a pas pu partir.' : ''));
+      }
+      if (p.type === 'quote') {
+        const text = p.text.trim().replace(/^[«"\s]+|[»"\s]+$/g, '');
+        if (!text) return fail('Il manque la phrase culte.');
+        this.commit('quotes', s.quotes.concat({ id: this.uid('q'), text, author: p.author || me, by: me, moment: p.moment.trim() || 'Quelque part pendant le week-end', likes: [], at: now }));
+        return this.finishPub('Affichée au mur.');
+      }
+      if (p.type === 'expense') {
+        const amount = parseFloat(String(p.amount).replace(/\s/g, '').replace(',', '.'));
+        const forWho = p.forWho || names;
+        if (!p.label.trim()) return fail('Dis-nous pour quoi, sinon c’est louche.');
+        if (!(amount > 0)) return fail('Il manque le montant.');
+        if (!forWho.length) return fail('Coche au moins une personne.');
+        this.commit('expenses', [{ id: this.uid('e'), label: p.label.trim(), amount: Math.round(amount * 100) / 100, payer: p.payer || me, for: forWho.slice(), at: now }].concat(s.expenses));
+        return this.finishPub('Dépense ajoutée. Les comptes sont à jour.');
+      }
+      if (!p.idea.trim()) return fail('Il manque ton idée.');
+      this.commit('ideas', s.ideas.concat({ id: this.uid('i'), text: p.idea.trim(), by: me, votes: [me], at: now, day: p.iday || '', moment: p.imoment || '' }));
+      return this.finishPub('Idée proposée. Que les votes commencent.');
+    }
+    // Retour à l'écran d'où l'on vient (Tricount pour une dépense, Programme pour une idée), sinon au fil.
+    finishPub(msg) {
+      const back = this.state.prev === 'tricount' || this.state.prev === 'programme' ? this.state.prev : 'accueil';
+      this.setState({ screen: back, tab: 'tout', search: '', pub: Object.assign({}, App.EMPTY_PUB) }); this.flash(msg);
+    }
+
+    // ---------- suppression ----------
+    targetInfo() {
+      const t = this.state.target; if (!t) return null;
+      if (t.kind === 'expense') { const e = this.state.expenses.find((x) => x.id === t.id); return e ? { kind: 'expense', item: e } : null; }
+      if (t.kind === 'quote') { const q = this.state.quotes.find((x) => x.id === t.id); return q ? { kind: 'quote', item: q } : null; }
+      if (t.kind === 'photo') { const ph = this.state.photos.find((x) => x.id === t.id); return ph ? { kind: 'photo', item: ph } : null; }
+      if (t.kind === 'spot') { const sp = this.state.spots.find((x) => x.id === t.id); return sp ? { kind: 'spot', item: sp } : null; }
+      return null;
+    }
+    doDelete() {
+      const info = this.targetInfo(); if (!info) return this.closeSheet();
+      const id = info.item.id;
+      if (info.kind === 'photo') { this.commit('photos', this.state.photos.filter((x) => x.id !== id), 'Photo supprimée. Personne n’a rien vu.'); this.store.removePhotoFile(info.item); }
+      if (info.kind === 'quote') this.commit('quotes', this.state.quotes.filter((x) => x.id !== id), 'Dinguerie effacée. Personne n’a rien dit.');
+      if (info.kind === 'expense') this.commit('expenses', this.state.expenses.filter((x) => x.id !== id), 'Dépense supprimée.');
+      if (info.kind === 'spot') { this.commit('spots', this.state.spots.filter((x) => x.id !== id), 'Adresse retirée.'); this.setState({ selected: 'home' }); }
+      this.closeSheet();
+    }
+
+    // ---------- likes, votes, créneaux ----------
+    toggleIn(kind, id, field) {
+      const me = this.state.me; if (!me) return;
+      this.commit(kind, this.state[kind].map((x) => x.id !== id ? x : Object.assign({}, x, { [field]: (x[field] || []).includes(me) ? (x[field] || []).filter((n) => n !== me) : (x[field] || []).concat(me) })));
+    }
+    openSlot(id) { const pr = this.state.proposals[id]; this.setState({ slotDraft: pr ? pr.title : '' }); this.openSheet('slot', { kind: 'slot', id }); }
+    submitSlot() {
+      const id = this.state.target && this.state.target.id, title = this.state.slotDraft.trim();
+      if (!id) return;
+      if (!title) return this.flash('Une idée, même mauvaise, c’est déjà une idée.');
+      const prev = this.state.proposals[id] || {};
+      this.commit('proposals', Object.assign({}, this.state.proposals, { [id]: { title, by: this.state.me, going: prev.going || [this.state.me] } }), 'Créneau rempli. La bande est prévenue.');
+      this.closeSheet();
+    }
+    clearSlot() {
+      const id = this.state.target && this.state.target.id; if (!id) return;
+      const next = Object.assign({}, this.state.proposals); delete next[id];
+      this.commit('proposals', next, 'Créneau libéré.'); this.closeSheet();
+    }
+    toggleGoing(id) {
+      const me = this.state.me, pr = this.state.proposals[id]; if (!pr || !me) return;
+      const going = pr.going || [];
+      this.commit('proposals', Object.assign({}, this.state.proposals, { [id]: Object.assign({}, pr, { going: going.includes(me) ? going.filter((n) => n !== me) : going.concat(me) }) }));
+    }
+
+    // ---------- carte (MapLibre + OpenFreeMap, sans clé) ----------
     travel(s) {
       if (s.time) return s.time;
       const b = this.state.base, toR = (x) => x * Math.PI / 180;
@@ -197,1283 +559,985 @@
       const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(b.lat)) * Math.cos(toR(s.lat)) * Math.sin(dLng / 2) ** 2;
       const km = 2 * 6371 * Math.asin(Math.sqrt(a));
       if (km < 0.15) return 'Sur place';
-      if (km <= 2.6) return `≈ ${Math.max(5, Math.round(km * 1.3 / 4.5 * 60 / 5) * 5)} min à pied`;
-      return `≈ ${Math.max(10, Math.round((km * 1.4 / 40 * 60 + 5) / 5) * 5)} min en voiture`;
+      if (km <= 2.6) return '≈ ' + Math.max(5, Math.round(km * 1.3 / 4.5 * 60 / 5) * 5) + ' min à pied';
+      return '≈ ' + Math.max(10, Math.round((km * 1.4 / 40 * 60 + 5) / 5) * 5) + ' min en voiture';
     }
     allSpots() { return App.SPOTS.concat(this.state.spots || []); }
-    home() { return { id: 'home', cat: 'home', name: 'L’Airbnb', lat: this.state.base.lat, lng: this.state.base.lng, desc: '12 rue des Jardins, Annecy. Notre QG pour quatre jours : tous les temps de trajet partent d’ici.', time: 'Point zéro' }; }
-
-    snapshot() { const st = this.state; return { theme: st.theme, cat: st.cat, selected: st.selected, spots: st.spots, base: st.base }; }
-
-    componentDidMount() {
-      // Installation de l'appli : l'invitation a pu arriver avant le montage (voir index.html).
-      this.installEvt = window.__qgInstall || null;
-      this.onInstallable = (e) => { e.preventDefault(); this.installEvt = e; this.forceUpdate(); };
-      this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.setState({ installHelp: false }); };
-      window.addEventListener('beforeinstallprompt', this.onInstallable);
-      window.addEventListener('appinstalled', this.onInstalled);
-      this._prev = this.snapshot();
-      this.applyTheme();
-      this.timer = setInterval(() => this.setState({ now: Date.now() }), 1000);
-      this.onResize = () => { const w = window.innerWidth >= 960; if (w !== this.state.wide) this.setState({ wide: w }, () => this.map && setTimeout(() => this.map && this.map.resize(), 50)); };
-      this.onResize();
-      window.addEventListener('resize', this.onResize);
-      this.onKey = (e) => {
-        if (this.state.lightbox != null) {
-          if (e.key === 'Escape') this.setState({ lightbox: null });
-          if (e.key === 'ArrowRight') this.stepLb(1);
-          if (e.key === 'ArrowLeft') this.stepLb(-1);
-        } else if (this.state.sheet && e.key === 'Escape') this.closeSheet();
-      };
-      window.addEventListener('keydown', this.onKey);
-      if ('IntersectionObserver' in window) {
-        this.io = new IntersectionObserver((entries) => {
-          entries.forEach((en) => { if (en.isIntersecting) this.setState({ active: en.target.id === 'fin' ? 'playlist' : en.target.id === 'top' ? null : en.target.id }); });
-        }, { rootMargin: '-45% 0px -50% 0px' });
-        setTimeout(() => ['top', ...App.SECTIONS.map((s) => s[0]), 'fin'].forEach((id) => { const el = document.getElementById(id); if (el) this.io.observe(el); }), 50);
-      }
-      this.syncStore();
-      this.waitMap(0);
-      this.fetchWeather();
-      if (!this.load('base', null)) this.locateBase();
-    }
-
-    async syncStore() {
-      try {
-        const data = await this.store.load({ people: App.SEED_PEOPLE, ideas: App.SEED_IDEAS });
-        this.setState(Object.assign({ synced: true, syncFailed: false }, data));
-        if (!this.subscribed) { this.store.subscribe((k, v) => this.setState({ [k]: v })); this.subscribed = true; }
-        if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
-      } catch (e) {
-        this.setState({ synced: false, syncFailed: true });
-        this.flash('Connexion à la base impossible. Tes modifs ne seront pas partagées.');
-      }
-    }
-
-    // Champ d'heure de la fiche : « Choisir l'heure » tant qu'il est vide (sur iPhone, un champ
-    // horaire vide s'affiche sans aucun texte). Le champ natif, invisible, couvre la pilule :
-    // un toucher ouvre la molette du téléphone. Si le navigateur refuse d'ouvrir le sélecteur,
-    // le champ natif devient visible et on tape l'heure.
-    renderTimeField(fd, key, field, aria) {
-      const v = fd[field] || '';
-      const editing = this.state.timeEdit === key;
-      const text = v ? v.replace(':', ' h ').replace(/ h 00$/, ' h') : 'Choisir l’heure';
-      const open = (e) => { const el = e.currentTarget; try { if (el.showPicker) el.showPicker(); } catch (x) { this.setState({ timeEdit: key }); } };
-      const done = () => { if (this.state.timeEdit === key) this.setState({ timeEdit: '' }); };
-      const pill = 'position:relative;display:inline-flex;align-items:center;gap:10px;min-height:52px;min-width:176px;padding:0 18px 0 14px;border-radius:999px;border:1.5px solid ' + (v ? 'var(--acc)' : 'var(--line2)') + ';background:var(--bg);color:var(--ink);cursor:pointer';
-      const native = 'position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;margin:0;padding:0 16px;border:0;border-radius:999px;opacity:' + (editing ? '1' : '0') + ';background:' + (editing ? 'var(--bg)' : 'transparent') + ';color:var(--ink);font-size:16px;cursor:pointer';
-      return html`<span style="display:inline-flex;align-items:center;gap:4px">
-        <label style=${pill}>
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style="flex:none;color:var(--acc-text)"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-          <span style="display:flex;flex-direction:column;gap:2px;line-height:1.1">
-            <span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)">Heure</span>
-            <span style=${'font-size:15px;font-weight:600;color:' + (v ? 'var(--ink)' : 'var(--ink2)')}>${text}</span>
-          </span>
-          <input id=${'f-' + key + '-time'} type="time" value=${v} onChange=${(e) => this.setFD({ [field]: e.target.value })} onClick=${open} onBlur=${done} aria-label=${aria} style=${native} />
-        </label>
-        ${v && html`<button onClick=${() => this.setFD({ [field]: '' })} aria-label=${'Effacer l’' + aria.charAt(0).toLowerCase() + aria.slice(1)} style="width:44px;height:44px;flex:none;border:0;border-radius:50%;background:transparent;color:var(--ink2);font-size:20px;line-height:1;cursor:pointer">×</button>`}
-      </span>`;
-    }
-
-    // Bouton « Installer l'appli » : invitation native sur Android et ordinateur (Chrome, Edge),
-    // mode d'emploi sur iPhone, où l'installation passe par le menu Partager de Safari.
-    // Caché quand le site est déjà ouvert depuis l'écran d'accueil.
-    isStandalone() {
-      try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; }
-    }
-    async install() {
-      const evt = this.installEvt;
-      if (!evt) { this.setState({ installHelp: !this.state.installHelp }); return; }
-      try {
-        evt.prompt();
-        const choice = await evt.userChoice;
-        if (choice && choice.outcome === 'accepted') this.flash('Appli installée. Elle t’attend sur l’écran d’accueil.');
-      } catch (e) { /* invitation déjà utilisée */ }
-      this.installEvt = null; window.__qgInstall = null; this.forceUpdate();
-    }
-    renderInstall() {
-      if (this.isStandalone()) return null;
-      const ua = navigator.userAgent || '';
-      const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const help = ios
-        ? 'Dans Safari, touche Partager (parfois rangé dans le menu « … »), puis « Sur l’écran d’accueil ». Si le lien s’est ouvert dans WhatsApp ou Messenger, passe d’abord par « Ouvrir dans Safari ».'
-        : 'Ouvre le menu du navigateur (⋮), puis « Installer l’application » ou « Ajouter à l’écran d’accueil ». Si le lien s’est ouvert dans WhatsApp ou Messenger, ouvre-le d’abord dans Chrome.';
-      const open = !this.installEvt && !!this.state.installHelp;
-      return html`<${React.Fragment}>
-        <button onClick=${() => this.install()} aria-expanded=${this.installEvt ? undefined : open} style="min-height:56px;padding:0 24px;border-radius:999px;border:1px solid rgba(243,239,230,.38);background:rgba(8,19,28,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:10px;cursor:pointer" style-hover="border-color:#f3efe6">Installer l’appli <span aria-hidden="true">+</span></button>
-        ${open && html`<p style="flex-basis:100%;margin:0;max-width:44ch;padding:14px 18px;border-radius:20px;background:rgba(8,19,28,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-size:15px;line-height:1.45">${help.replace(/« /g, '« ').replace(/ »/g, ' »').replace(/ \(/g, ' (')}</p>`}
-      <//>`;
-    }
-
-    // Bandeau toujours visible tant que les données ne sont pas partagées : sans lui,
-    // chacun remplit sa fiche en croyant que les autres la voient.
-    renderSyncBanner(st) {
-      const remote = this.store.remote;
-      if (remote && !st.syncFailed) return null;
-      const text = remote
-        ? 'Connexion à la base impossible : ce que tu modifies n’est pas partagé.'
-        : 'Mode test : ce que tu remplis reste sur ce téléphone, la bande ne le voit pas encore.';
-      return html`<div role="status" style="position:sticky;top:0;z-index:1001;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;padding:calc(10px + env(safe-area-inset-top)) clamp(16px,5vw,64px) 10px;background:#f2874a;color:#1b0d04;font-weight:600;font-size:14px;line-height:1.35;text-align:center">
-        <span>${text}</span>
-        ${remote && html`<button onClick=${() => this.syncStore()} style="min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid #1b0d04;background:transparent;color:#1b0d04;font-weight:600;font-size:14px;cursor:pointer">Réessayer</button>`}
-      </div>`;
-    }
-
-    componentWillUnmount() {
-      clearInterval(this.timer); clearTimeout(this.toastT); clearTimeout(this.mapT);
-      window.removeEventListener('resize', this.onResize);
-      window.removeEventListener('keydown', this.onKey);
-      window.removeEventListener('beforeinstallprompt', this.onInstallable);
-      window.removeEventListener('appinstalled', this.onInstalled);
-      this.store.unsubscribe();
-      if (this.io) this.io.disconnect();
-      if (this.map) { this.map.remove(); this.map = null; }
-    }
-
-    componentDidUpdate() {
-      const p = this._prev || this.snapshot(), n = this.snapshot();
-      this._prev = n;
-      if (p.theme !== n.theme) { this.applyTheme(); this.styleMap(); this.drawMarkers(); }
-      else if (p.cat !== n.cat || p.selected !== n.selected || p.spots !== n.spots || p.base !== n.base) this.drawMarkers();
-    }
-
-    applyTheme() { document.documentElement.setAttribute('data-theme', this.state.theme); }
-    go(id) {
-      const el = document.getElementById(id); if (!el) return;
-      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 8, behavior: reduce ? 'auto' : 'smooth' });
-    }
-
-    // --- Géocodage (Nominatim, sans clé) ------------------------------------------
+    home() { return { id: 'home', cat: 'home', name: 'Le QG', lat: this.state.base.lat, lng: this.state.base.lng, desc: this.infoRow().address.split(',')[0] + '. Tous les temps de trajet partent d’ici.', time: 'Point zéro' }; }
     async geocode(q) {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&countrycodes=fr&viewbox=5.9,46.1,6.6,45.6&bounded=1&q=${encodeURIComponent(q)}`;
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&countrycodes=fr&viewbox=5.9,46.1,6.6,45.6&bounded=1&q=' + encodeURIComponent(q);
       const r = await fetch(url, { headers: { Accept: 'application/json' } });
       if (!r.ok) return null;
-      const j = await r.json();
-      if (!j || !j.length) return null;
+      const j = await r.json(); if (!j || !j.length) return null;
       const lat = +j[0].lat, lng = +j[0].lon;
       return isFinite(lat) && isFinite(lng) ? { lat, lng } : null;
     }
     async locateBase() {
-      try {
-        const pos = await this.geocode(App.ADDRESS);
-        if (pos && Math.abs(pos.lat - App.BASE.lat) < 0.05 && Math.abs(pos.lng - App.BASE.lng) < 0.05) { this.save('base', pos); this.setState({ base: pos }); }
-      } catch (e) { /* on garde la position approximative */ }
+      try { const pos = await this.geocode(App.ADDRESS); if (pos && Math.abs(pos.lat - App.BASE.lat) < 0.05 && Math.abs(pos.lng - App.BASE.lng) < 0.05) { this.save('base', pos); this.setState({ base: pos }); } } catch (e) { /* position approximative */ }
     }
-
-    // --- Carte (MapLibre + OpenFreeMap, sans clé ni compte) ----------------------------
     waitMap(n) {
+      clearTimeout(this.mapT);
       if (window.maplibregl && this.mapRef.current) return this.initMap();
-      if (n < 120) this.mapT = setTimeout(() => this.waitMap(n + 1), 150);
-    }
-    styleUrl() {
-      if (this.styleFallback) return 'https://tiles.openfreemap.org/styles/liberty';
-      return this.state.theme === 'light' ? 'https://tiles.openfreemap.org/styles/positron' : 'https://tiles.openfreemap.org/styles/fiord';
+      if (n < 80) this.mapT = setTimeout(() => this.waitMap(n + 1), 150);
     }
     initMap() {
       const ML = window.maplibregl; if (this.map) return;
       try {
+        this.map = new ML.Map({ container: this.mapRef.current, style: this.styleUrl(), center: [6.13, 45.896], zoom: 13, attributionControl: false, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour bouger la carte', 'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer', 'NavigationControl.ZoomIn': 'Zoomer', 'NavigationControl.ZoomOut': 'Dézoomer' } });
         this.curStyle = this.styleUrl();
-        this.map = new ML.Map({
-          container: this.mapRef.current, style: this.curStyle, center: [6.13, 45.896], zoom: 13.2,
-          attributionControl: false, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false,
-          locale: {
-            'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer',
-            'CooperativeGesturesHandler.MacHelpText': '⌘ + molette pour zoomer',
-            'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour bouger la carte',
-            'NavigationControl.ZoomIn': 'Zoomer', 'NavigationControl.ZoomOut': 'Dézoomer'
-          }
-        });
         this.map.addControl(new ML.NavigationControl({ showCompass: false }), 'top-right');
         this.map.addControl(new ML.AttributionControl({ compact: true }), 'bottom-right');
-        this.map.on('load', () => { this.mapLoaded = true; this.styleMap(); });
-        this.map.on('error', () => {
-          if (this.mapLoaded || this.styleFallback) return;
-          this.styleFallback = true; this.curStyle = this.styleUrl();
-          try { this.map.setStyle(this.curStyle); } catch (x) { /* rien */ }
-        });
+        this.map.on('error', () => { if (this.styleFallback) return; this.styleFallback = true; try { this.map.setStyle(this.styleUrl()); } catch (x) { /* rien */ } });
         this.map.on('click', (e) => { if (this.state.placing && e && e.lngLat) this.addSpotAt({ lat: e.lngLat.lat, lng: e.lngLat.lng }); });
         this.marks = [];
-        this.styleMap(); this.drawMarkers();
+        const reveal = () => { if (this.mapRef.current) this.mapRef.current.style.opacity = '1'; };
+        this.map.on('load', reveal); setTimeout(reveal, 1500);
+        this.drawMarkers();
         setTimeout(() => this.map && this.map.resize(), 300);
-      } catch (e) { /* la carte ne doit jamais faire tomber la page */ }
+      } catch (e) { /* la carte ne doit jamais faire tomber l'appli */ }
     }
-    styleMap() {
-      if (!this.map) return;
+    styleUrl() { return this.styleFallback ? 'https://tiles.openfreemap.org/styles/liberty' : this.state.dark ? 'https://tiles.openfreemap.org/styles/fiord' : 'https://tiles.openfreemap.org/styles/positron'; }
+    styleMap() { try { const u = this.styleUrl(); if (this.map && u !== this.curStyle) { this.curStyle = u; this.map.setStyle(u); } } catch (e) { /* rien */ } }
+    drawMarkers() {
+      const ML = window.maplibregl; if (!this.map || !ML) return;
       try {
-        const light = this.state.theme === 'light';
-        const url = this.styleUrl();
-        if (url !== this.curStyle) { this.curStyle = url; this.map.setStyle(url); }
-        const c = this.map.getContainer();
-        c.style.background = 'var(--bg2)';
-        c.style.fontFamily = "'Instrument Sans', system-ui, sans-serif";
-        this.map.getCanvas().style.filter = light ? 'saturate(.75)' : (this.styleFallback ? 'invert(1) hue-rotate(185deg) brightness(.9) saturate(.6)' : 'saturate(.9) brightness(1.05)');
-        c.querySelectorAll('.maplibregl-ctrl-group').forEach((g) => { g.style.borderRadius = '14px'; g.style.overflow = 'hidden'; g.style.margin = '12px 12px 0 0'; g.style.boxShadow = '0 0 0 1px var(--line)'; g.style.filter = light ? 'none' : 'invert(1) hue-rotate(180deg)'; });
-        c.querySelectorAll('.maplibregl-ctrl-group button').forEach((bt) => { bt.style.width = '44px'; bt.style.height = '44px'; });
-      } catch (e) { /* idem */ }
+        (this.marks || []).forEach((m) => m.remove()); this.marks = [];
+        const list = [this.home()].concat(this.allSpots().filter((s) => this.state.cat === 'all' || s.cat === this.state.cat));
+        list.forEach((s) => {
+          if (!isFinite(s.lat) || !isFinite(s.lng)) return;
+          const sel = s.id === this.state.selected, home = s.id === 'home', size = sel ? 28 : home ? 24 : 20;
+          const color = home ? '#151a3b' : s.by ? '#ff4f8b' : (App.CAT_COLORS[s.cat] || '#3f51e6');
+          const el = document.createElement('div');
+          el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;border-radius:' + (home ? '8px' : '50% 50% 50% 4px') + ';transform:' + (home ? 'none' : 'rotate(-45deg)') + ';background:' + color + ';border:3px solid #ffffff;box-shadow:0 6px 14px rgba(21,26,59,.3)' + (sel ? ',0 0 0 6px rgba(63,81,230,.3)' : '') + ';cursor:pointer;z-index:' + (sel ? 3 : home ? 2 : 1);
+          el.setAttribute('role', 'button'); el.setAttribute('aria-label', s.name); el.title = s.name;
+          el.addEventListener('click', (ev) => { ev.stopPropagation(); this.setState({ selected: s.id }); });
+          this.marks.push(new ML.Marker({ element: el, anchor: 'center' }).setLngLat([s.lng, s.lat]).addTo(this.map));
+        });
+      } catch (e) { /* rien */ }
     }
-    drawMarkers() { try { this._drawMarkers(); } catch (e) { /* idem */ } }
-    _drawMarkers() {
-      const ML = window.maplibregl; if (!this.map || !ML) return;
-      (this.marks || []).forEach((m) => m.remove()); this.marks = [];
-      const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-      const list = [this.home()].concat(this.allSpots().filter((s) => this.state.cat === 'all' || s.cat === this.state.cat));
-      list.forEach((s) => {
-        if (!isFinite(s.lat) || !isFinite(s.lng)) return;
-        const sel = s.id === this.state.selected, home = s.id === 'home';
-        const size = sel ? 26 : home ? 22 : 18;
-        const ring = sel ? ',0 0 0 8px rgba(242,135,74,.35)' : '';
-        const dot = home
-          ? `<div style="width:${size}px;height:${size}px;border-radius:6px;background:var(--ink);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--ink)${ring}"></div>`
-          : `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${s.by ? 'var(--ink)' : '#f2874a'};border:3px solid var(--bg);box-shadow:0 0 0 1.5px #f2874a${ring}"></div>`;
-        const label = sel || home ? `<div style="position:absolute;left:${size + 8}px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:5px 10px;border-radius:999px;background:var(--bg);color:var(--ink);font:600 13px/1.2 'Instrument Sans',system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.25);pointer-events:none">${esc(s.name)}</div>` : '';
-        const el = document.createElement('div');
-        el.style.zIndex = sel ? '3' : home ? '2' : '1';
-        el.style.cursor = 'pointer';
-        el.title = s.name;
-        el.setAttribute('role', 'button'); el.setAttribute('aria-label', s.name);
-        el.innerHTML = `<div style="position:relative;width:${size}px;height:${size}px">${dot}${label}</div>`;
-        el.addEventListener('click', (ev) => { ev.stopPropagation(); this.selectSpot(s.id, false); });
-        this.marks.push(new ML.Marker({ element: el, anchor: 'center' }).setLngLat([s.lng, s.lat]).addTo(this.map));
-      });
-    }
-    panTo(s) { try { if (this.map && s) this.map.easeTo({ center: [s.lng, s.lat], duration: 500 }); } catch (e) { /* idem */ } }
-    selectSpot(id, pan) {
-      this.setState({ selected: id });
-      const s = id === 'home' ? this.home() : this.allSpots().find((x) => x.id === id);
-      if (pan) this.panTo(s);
-    }
-    setCat(cat) {
-      const cur = this.allSpots().find((s) => s.id === this.state.selected);
-      const keep = this.state.selected === 'home' || cat === 'all' || (cur && cur.cat === cat);
-      this.setState({ cat, selected: keep ? this.state.selected : 'home' });
-      const ML = window.maplibregl; if (!this.map || !ML) return;
-      const pts = [this.home()].concat(this.allSpots().filter((s) => cat === 'all' || s.cat === cat)).filter((s) => isFinite(s.lat) && isFinite(s.lng));
-      setTimeout(() => {
-        try {
-          if (!this.map || !pts.length) return;
-          if (pts.length === 1) { this.map.easeTo({ center: [pts[0].lng, pts[0].lat], zoom: 14 }); return; }
-          const bb = new ML.LngLatBounds([pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]);
-          pts.forEach((p) => bb.extend([p.lng, p.lat]));
-          this.map.fitBounds(bb, { padding: 48, maxZoom: 15, duration: 600 });
-        } catch (e) { /* idem */ }
-      }, 0);
-    }
+    panTo(s) { try { if (this.map && s) this.map.easeTo({ center: [s.lng, s.lat], duration: 500 }); } catch (e) { /* rien */ } }
     async submitSpot() {
       const d = this.state.sDraft, name = d.name.trim();
-      if (!name) { this.flash('Il manque le nom du lieu.'); return; }
-      this.requireMe(async () => {
-        this.setState({ sBusy: true });
-        let pos = null;
-        try { pos = await this.geocode(d.addr.trim() || name + ', Annecy'); } catch (e) { pos = null; }
-        if (pos) this.addSpotAt(pos);
-        else { this.setState({ placing: true, sBusy: false }); this.flash('Adresse introuvable. Tape sur la carte pour placer le point.'); }
-      });
+      if (!name) return this.flash('Il manque le nom du lieu.');
+      this.setState({ sBusy: true });
+      let pos = null;
+      try { pos = await this.geocode(d.addr.trim() || name + ', Annecy'); } catch (e) { pos = null; }
+      if (pos) this.addSpotAt(pos);
+      else { this.setState({ placing: true, sBusy: false }); this.flash('Adresse introuvable. Touche la carte pour placer le point.'); }
     }
     addSpotAt(pos) {
       const d = this.state.sDraft;
       const s = { id: this.uid('u'), cat: d.cat, name: d.name.trim() || 'Spot mystère', desc: d.desc.trim() || 'Ajouté sans commentaire. C’est louche, donc sûrement bien.', lat: pos.lat, lng: pos.lng, by: this.state.me || 'Quelqu’un' };
-      if (this.commit('spots', [...this.state.spots, s], `${s.name} ajouté à la carte.`)) {
-        this.setState({ sDraft: App.EMPTY_SPOT, sOpen: false, placing: false, sBusy: false, selected: s.id, cat: 'all' });
-        setTimeout(() => this.panTo(s), 50);
-      }
-    }
-    removeSpot(id) {
-      const s = this.state.spots.find((x) => x.id === id);
-      if (!s || !window.confirm(`Retirer « ${s.name} » de la carte ?`)) return;
-      if (this.commit('spots', this.state.spots.filter((x) => x.id !== id), 'Adresse retirée.')) this.setState({ selected: 'home' });
+      this.commit('spots', (this.state.spots || []).concat(s), s.name + ' ajouté à la carte.');
+      this.setState({ sDraft: App.EMPTY_SPOT, sOpen: false, placing: false, sBusy: false, selected: s.id, cat: 'all' });
+      setTimeout(() => this.panTo(s), 60);
     }
 
-    // --- Météo (Open-Meteo, sans clé) ----------------------------------------------
-    async fetchWeather() {
-      const { start, end } = this.dates();
-      const away = (start - Date.now()) / 864e5;
-      if (away > 15 || end < Date.now() - 864e5) { this.setState({ weather: null }); return; }
-      try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=45.899&longitude=6.129&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FParis&start_date=${this.dayKey(start)}&end_date=${this.dayKey(end)}`;
-        const j = await (await fetch(url)).json();
-        if (!j.daily) throw new Error('no data');
-        this.setState({ weather: j.daily.time.map((t, i) => ({ max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i], code: j.daily.weather_code[i], rain: j.daily.precipitation_probability_max[i] })) });
-      } catch (e) { this.setState({ weather: null }); }
+    // ---------- infos du QG (partagées, modifiables par l'orga) ----------
+    infoRow() {
+      const r = (this.state.info || []).find((x) => x.id === 'qg') || {};
+      return { id: 'qg', address: r.address || App.ADDRESS.replace(', France', ''), wifiName: r.wifiName || '', wifiPass: r.wifiPass || '' };
     }
-    wmo(c) {
-      if (c === 0) return 'grand soleil'; if (c <= 2) return 'plutôt beau'; if (c === 3) return 'couvert';
-      if (c <= 48) return 'brouillard'; if (c <= 57) return 'bruine'; if (c <= 67) return 'pluie';
-      if (c <= 77) return 'neige'; if (c <= 82) return 'averses'; return 'orages';
+    saveInfos() {
+      const d = this.state.infosDraft; if (!d) return;
+      const rest = (this.state.info || []).filter((x) => x.id !== 'qg');
+      this.commit('info', rest.concat({ id: 'qg', address: d.address.trim(), wifiName: d.wifiName.trim(), wifiPass: d.wifiPass.trim() }), 'Infos du QG mises à jour pour toute la bande.');
+      this.setState({ infosEdit: false, infosDraft: null });
     }
 
-    // --- Fiche perso / identité -------------------------------------------------------
-    openForm(id) {
-      const p = this.state.people.find((x) => x.id === id); if (!p) return;
-      this.setState({ sheet: 'form', formFor: id, fdraft: { status: p.status, arriveDay: p.arriveDay || '', arriveTime: p.arriveTime || '', leaveDay: p.leaveDay || '', leaveTime: p.leaveTime || '', from: p.from || '', tags: [...(p.tags || [])], note: p.note || '', idea: '' } });
+    // ---------- notifications ----------
+    async enableNotifs(silent) {
+      let ok = false;
+      try { if ('Notification' in window) ok = (await Notification.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+      this.save('notifOn', ok); this.setState({ notifOn: ok });
+      if (!silent) this.flash(ok ? 'Notifications autorisées sur ce téléphone. 5 max par jour.' : 'Notifications refusées. Tu peux les autoriser dans les réglages du téléphone.');
+      return ok;
     }
-    openMe() {
-      const p = this.state.me && this.state.people.find((x) => x.name === this.state.me);
-      if (p) this.openForm(p.id); else this.setState({ sheet: 'who' });
-    }
-    closeSheet() { this.pending = null; this.setState({ sheet: null }); }
-    setFD(patch) { this.setState((s) => ({ fdraft: { ...s.fdraft, ...patch } })); }
-    pickMe(name) {
-      this.save('me', name);
-      const p = this.state.people.find((x) => x.name === name);
-      this.setState({ me: name }, () => {
-        const fn = this.pending; this.pending = null;
-        if (fn) { this.setState({ sheet: null }); fn(); }
-        else if (p) this.openForm(p.id);
-        else this.setState({ sheet: null });
+
+    // ---------- thème ----------
+    theme() {
+      const dark = this.state.dark, live = this.phase() === 'live';
+      const L = { bg: '#ffffff', bg2: '#eef3fd', card: '#ffffff', line: '#e3e9f7', ink: '#151a3b', ink2: '#5f6787', ink3: '#8b93b5', pri: '#3f51e6', pritext: '#3f51e6', prisoft: '#e7eefc', acc: '#ff4f8b', acctext: '#c81e5c', accsoft: '#ffe8f0', shadow: 'rgba(63,81,230,.10)' };
+      const D = { bg: '#0f1330', bg2: '#1b2150', card: '#171c45', line: '#2a3166', ink: '#f1f3ff', ink2: '#aab1d8', ink3: '#7880ad', pri: '#5563f0', pritext: '#9aa5ff', prisoft: '#252d6e', acc: '#ff6b9e', acctext: '#ff9cc0', accsoft: '#3b2147', shadow: 'rgba(0,0,0,.35)' };
+      const b = dark ? D : L;
+      return Object.assign({}, b, {
+        app: live ? (dark ? '#1a2690' : '#2f43d6') : b.bg,
+        heroink: live ? '#ffffff' : b.ink, heroink2: live ? '#dfe3ff' : b.ink2, herosoft: live ? 'rgba(255,255,255,.16)' : b.bg2,
+        sheetr: live ? '32px' : '0px', sheetpad: live ? '24px' : '0px',
+        navbg: live ? 'rgba(255,255,255,.16)' : dark ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.55)',
+        navbd: live ? 'rgba(255,255,255,.38)' : dark ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.85)',
+        navink: live ? '#d7dcff' : dark ? '#aab1d8' : '#5f6787', navon: live || dark ? '#ffffff' : '#3f51e6',
+        tileBg: live ? '#ffffff' : '#3f51e6', tileFg: live ? '#2f43d6' : '#ffffff',
+        tileSoftBg: live ? 'rgba(255,255,255,.18)' : b.accsoft, tileSoftFg: live ? '#ffffff' : b.acc
       });
     }
-    saveForm() {
-      const id = this.state.formFor, d = this.state.fdraft, p = this.state.people.find((x) => x.id === id);
-      if (!p || !d) return;
-      const people = this.state.people.map((x) => x.id !== id ? x : { ...x, status: d.status, arriveDay: d.arriveDay, arriveTime: d.arriveTime, leaveDay: d.leaveDay, leaveTime: d.leaveTime, from: d.from.trim(), tags: d.tags, note: d.note.trim() });
-      if (!this.commit('people', people)) return;
-      const idea = (d.idea || '').trim();
-      if (idea) this.commit('ideas', [...this.state.ideas, { id: this.uid('i'), text: idea, by: p.name, votes: [p.name], at: Date.now() }]);
-      this.setState({ sheet: null, formFor: null, fdraft: null });
-      this.flash(idea ? `Fiche à jour, et ton idée est en lice. Merci ${p.name} !` : `Fiche à jour. Merci ${p.name} !`);
-    }
 
-    // --- Actions ----------------------------------------------------------------------
-    cycleStatus(id) {
-      const ST = App.STATUS;
-      this.commit('people', this.state.people.map((p) => p.id === id ? { ...p, status: ST[(ST.indexOf(p.status) + 1) % ST.length] } : p));
-    }
-    addPerson() {
-      const name = this.state.newPerson.trim(); if (!name) return;
-      if (this.state.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) { this.flash(`${name} est déjà dans la bande.`); return; }
-      if (this.commit('people', [...this.state.people, App.person(this.uid('p'), name, 'à confirmer', '')], `Bienvenue ${name}.`)) this.setState({ newPerson: '' });
-    }
-    submitSlot(id) {
-      const title = this.state.slotDraft.trim();
-      if (!title) { this.flash('Une idée, même mauvaise, c’est déjà une idée.'); return; }
-      if (this.commit('proposals', { ...this.state.proposals, [id]: { title, by: this.state.me } }, 'Idée proposée au groupe.')) this.setState({ slotEditing: null, slotDraft: '' });
-    }
-    addIdea() {
-      const text = this.state.ideaDraft.trim(); if (!text) return;
-      this.requireMe(() => { if (this.commit('ideas', [...this.state.ideas, { id: this.uid('i'), text, by: this.state.me, votes: [this.state.me], at: Date.now() }], 'Idée ajoutée.')) this.setState({ ideaDraft: '' }); });
-    }
-    toggleVote(id) {
-      this.requireMe(() => {
-        const me = this.state.me;
-        this.commit('ideas', this.state.ideas.map((i) => i.id !== id ? i : { ...i, votes: i.votes.includes(me) ? i.votes.filter((n) => n !== me) : [...i.votes, me] }));
-      });
-    }
-    addExpense(payer, forList) {
-      const amount = parseFloat(String(this.state.eAmount).replace(/\s/g, '').replace(',', '.'));
-      const label = this.state.eLabel.trim();
-      if (!label) return this.setState({ eError: 'Dis-nous pour quoi, sinon c’est louche.' });
-      if (!(amount > 0)) return this.setState({ eError: 'Il manque le montant. Même approximatif, on te fait confiance.' });
-      if (!forList.length) return this.setState({ eError: 'Personne n’en a profité ? Coche au moins une personne.' });
-      const e = { id: this.uid('e'), label, amount: Math.round(amount * 100) / 100, payer, for: forList, at: Date.now() };
-      if (this.commit('expenses', [e, ...this.state.expenses], 'Dépense ajoutée. Les comptes sont à jour.')) this.setState({ eLabel: '', eAmount: '', eFor: null, eError: '' });
-    }
-    removeExpense(id) {
-      const e = this.state.expenses.find((x) => x.id === id);
-      if (!e || !window.confirm(`Supprimer « ${e.label} » ?`)) return;
-      this.commit('expenses', this.state.expenses.filter((x) => x.id !== id), 'Dépense supprimée.');
-    }
-    split(people, expenses) {
-      const paid = {}, owed = {};
-      people.forEach((p) => { paid[p.name] = 0; owed[p.name] = 0; });
-      let total = 0;
-      expenses.forEach((e) => {
-        total += e.amount;
-        paid[e.payer] = (paid[e.payer] || 0) + e.amount;
-        const k = e.for.length || 1;
-        e.for.forEach((n) => { owed[n] = (owed[n] || 0) + e.amount / k; });
-      });
-      const names = Array.from(new Set(Object.keys(paid).concat(Object.keys(owed))));
-      const bal = names.map((n) => ({ name: n, paid: paid[n] || 0, owed: owed[n] || 0, net: Math.round(((paid[n] || 0) - (owed[n] || 0)) * 100) }));
-      const cred = bal.filter((b) => b.net > 0).map((b) => ({ n: b.name, v: b.net })).sort((a, b) => b.v - a.v);
-      const debt = bal.filter((b) => b.net < 0).map((b) => ({ n: b.name, v: -b.net })).sort((a, b) => b.v - a.v);
-      const tr = []; let i = 0, j = 0;
-      while (i < debt.length && j < cred.length) {
-        const a = Math.min(debt[i].v, cred[j].v);
-        if (a > 1) tr.push({ from: debt[i].n, to: cred[j].n, amount: a / 100 });
-        debt[i].v -= a; cred[j].v -= a;
-        if (debt[i].v <= 0) i++;
-        if (cred[j].v <= 0) j++;
-      }
-      return { total, bal, tr };
-    }
-    addFiles(fileList) {
-      const files = Array.from(fileList || []).filter((f) => /^image\//.test(f.type));
-      if (!files.length) { this.flash('Que des images, s’il te plaît.'); return; }
-      this.requireMe(async () => {
-        this.flash(files.length > 1 ? `Envoi de ${files.length} photos…` : 'Envoi de la photo…');
-        const out = []; let failed = 0;
-        for (const f of files) {
-          try {
-            const id = this.uid('ph');
-            const up = await this.store.uploadPhoto(id, await this.shrink(f));
-            out.push({ id, by: this.state.me, at: Date.now(), src: up.src, path: up.path || '' });
-          } catch (e) { failed++; }
-        }
-        if (!out.length) { this.flash('L’envoi a échoué. Vérifie ta connexion et réessaie.'); return; }
-        const msg = out.length > 1 ? `${out.length} photos ajoutées. Le groupe te remercie.` : 'Photo ajoutée. Le groupe te remercie.';
-        this.commit('photos', [...out, ...this.state.photos], failed ? `${msg} ${failed} n’a pas pu partir.` : msg);
-      });
-    }
-    shrink(file) {
-      return new Promise((res, rej) => {
-        const url = URL.createObjectURL(file), img = new Image();
-        img.onload = () => {
-          const r = Math.min(1, 1280 / Math.max(img.width, img.height));
-          const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
-          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.78));
-        };
-        img.onerror = rej; img.src = url;
-      });
-    }
-    stepLb(d) { const n = this.state.photos.length; if (!n || this.state.lightbox == null) return; this.setState({ lightbox: (this.state.lightbox + d + n) % n }); }
-    deletePhoto() {
-      const ph = this.state.photos[this.state.lightbox]; if (!ph || !window.confirm('Supprimer cette photo pour tout le monde ?')) return;
-      if (this.commit('photos', this.state.photos.filter((x) => x.id !== ph.id), 'Photo supprimée. Personne n’a rien vu.')) { this.setState({ lightbox: null }); this.store.removePhotoFile(ph); }
-    }
-    toggleLike(id) {
-      this.requireMe(() => {
-        const me = this.state.me;
-        this.commit('quotes', this.state.quotes.map((q) => q.id !== id ? q : { ...q, likes: q.likes.includes(me) ? q.likes.filter((n) => n !== me) : [...q.likes, me] }));
-      });
-    }
-    addQuote(author) {
-      const text = this.state.qText.trim().replace(/^[«"\s]+|[»"\s]+$/g, '');
-      if (!text) { this.flash('Il manque la phrase culte.'); return; }
-      const q = { id: this.uid('q'), text, author, moment: this.state.qMoment.trim() || 'Quelque part pendant le week-end', likes: [], at: Date.now() };
-      if (this.commit('quotes', [...this.state.quotes, q], 'Affichée au mur.')) this.setState({ qOpen: false, qText: '', qMoment: '' });
-    }
-
-    // --- Playlist ---------------------------------------------------------------------
-    embedFor(url) {
-      let m;
-      if ((m = url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album)\/([A-Za-z0-9]+)/))) return { src: `https://open.spotify.com/embed/${m[1]}/${m[2]}?theme=0`, h: 452, name: 'Spotify' };
-      if ((m = url.match(/deezer\.com\/(?:[a-z]{2}\/)?playlist\/(\d+)/))) return { src: `https://widget.deezer.com/widget/dark/playlist/${m[1]}`, h: 420, name: 'Deezer' };
-      if ((m = url.match(/music\.apple\.com\/(.+)/))) return { src: `https://embed.music.apple.com/${m[1]}`, h: 450, name: 'Apple Music' };
-      if (/youtu/.test(url) && (m = url.match(/[?&]list=([A-Za-z0-9_-]+)/))) return { src: `https://www.youtube.com/embed/videoseries?list=${m[1]}`, h: 360, name: 'YouTube' };
-      return null;
-    }
-    platformOf(url) {
-      if (/spotify/.test(url)) return 'Spotify'; if (/deezer/.test(url)) return 'Deezer'; if (/apple/.test(url)) return 'Apple Music';
-      if (/youtu/.test(url)) return 'YouTube'; if (/soundcloud/.test(url)) return 'SoundCloud'; return '';
-    }
-    savePlaylist() {
-      const url = this.state.plDraft.trim();
-      if (!/^https?:\/\/\S+$/.test(url)) { this.flash('Colle un lien complet, qui commence par https://'); return; }
-      if (this.commit('playlistUrl', url, 'Playlist enregistrée. Montez le son.')) this.setState({ plEditing: false, plDraft: '' });
-    }
-    addTrack() {
-      const title = this.state.tTitle.trim(), artist = this.state.tArtist.trim();
-      if (!title) { this.flash('Il manque le titre du morceau.'); return; }
-      this.requireMe(() => {
-        const t = { id: this.uid('t'), title, artist, by: this.state.me, votes: [this.state.me], at: Date.now() };
-        if (this.commit('tracks', [...this.state.tracks, t], 'Son proposé.')) this.setState({ tTitle: '', tArtist: '' });
-      });
-    }
-    toggleTrackVote(id) {
-      this.requireMe(() => {
-        const me = this.state.me;
-        this.commit('tracks', this.state.tracks.map((t) => t.id !== id ? t : { ...t, votes: t.votes.includes(me) ? t.votes.filter((n) => n !== me) : [...t.votes, me] }));
-      });
-    }
-    removeTrack(id) {
-      const t = this.state.tracks.find((x) => x.id === id);
-      if (!t || !window.confirm(`Retirer « ${t.title} » ?`)) return;
-      this.commit('tracks', this.state.tracks.filter((x) => x.id !== id), 'Son retiré. Personne ne saura.');
-    }
-
-    // --- Valeurs de rendu (reprises du design) --------------------------------------------
-    renderVals() {
-      const C = App, st = this.state, me = st.me;
-      const { start, end } = this.dates();
-      const now = st.now;
-      const f = (d, o) => new Intl.DateTimeFormat('fr-FR', Object.assign({ timeZone: 'Europe/Paris' }, o)).format(d);
-      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-      const eur = (n) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
-      const pad = (n) => String(n).padStart(2, '0');
-      const chip = (on) => on ? { bg: 'var(--acc)', fg: 'var(--on-acc)', bd: 'var(--acc)' } : { bg: 'transparent', fg: 'var(--ink)', bd: 'var(--line2)' };
-      const joinNames = (a) => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1];
-
-      const days = this.dayList(), nDays = days.length;
-      const diff = start - now;
-      const phase = diff > 0 ? 'before' : now < end ? 'during' : 'after';
-      let d = 0, hh = 0, m = 0, s = 0;
-      if (diff > 0) { d = Math.floor(diff / 864e5); hh = Math.floor((diff % 864e5) / 36e5); m = Math.floor((diff % 36e5) / 6e4); s = Math.floor((diff % 6e4) / 1e3); }
-      const todayIdx = days.findIndex((x) => x.key === this.dayKey(new Date(now)));
-      const dayN = todayIdx >= 0 ? todayIdx + 1 : 1;
-      const since = Math.max(0, Math.floor((now - end) / 864e5));
-      const secondsEl = html`<span style="display:inline-flex;align-items:center;gap:10px">
-        <span key=${'dot' + s} aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:#f2874a;animation:qgPulse 1s cubic-bezier(.2,.7,.3,1) both"></span>
-        <span key=${'n' + s} style="display:inline-block;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:40px;line-height:1;animation:qgTick .45s cubic-bezier(.2,.7,.3,1) both">${pad(s)}</span>
-      </span>`;
-      const sameMonth = f(start, { month: 'long' }) === f(end, { month: 'long' });
-      const dateLabel = (sameMonth ? f(start, { day: 'numeric' }) : f(start, { day: 'numeric', month: 'long' })) + ' — ' + f(end, { day: 'numeric', month: 'long', year: 'numeric' });
-
-      const tabLabel = (x) => cap(f(x, { weekday: 'short' })) + ' ' + f(x, { day: 'numeric' });
-      const keyLabel = (k) => { const dd = days.find((x) => x.key === k); return dd ? f(dd.date, { weekday: 'short', day: 'numeric' }) : f(new Date(k + 'T12:00:00+01:00'), { weekday: 'short', day: 'numeric', month: 'short' }); };
-      const people = st.people;
-      const coming = people.filter((p) => p.status !== 'absent');
-      const activeNames = coming.map((p) => p.name);
-      const moveList = (field, timeField, key) => coming.filter((p) => p[field] === key).sort((a, b) => (a[timeField] || '99').localeCompare(b[timeField] || '99')).map((p) => p.name + (p[timeField] ? ' ' + p[timeField].replace(':', ' h ') : ' (heure ?)')).join(', ');
-      const ideasSorted = [...st.ideas].sort((a, b) => b.votes.length - a.votes.length || (a.at || 0) - (b.at || 0));
-      let midIdx = 0;
-      const progDays = days.map((dd, di) => {
-        const pos = nDays === 1 ? 'mid' : di === 0 ? 'first' : di === nDays - 1 ? 'last' : 'mid';
-        const keys = pos === 'first' ? ['aprem', 'soir'] : pos === 'last' ? ['matin', 'midi'] : ['matin', 'midi', 'aprem', 'soir'];
-        const mi = pos === 'mid' ? midIdx++ : 0;
-        const arrivals = moveList('arriveDay', 'arriveTime', dd.key), leaves = moveList('leaveDay', 'leaveTime', dd.key);
-        return {
-          key: dd.key, title: cap(f(dd.date, { weekday: 'long', day: 'numeric', month: 'long' })), showTitle: st.wide,
-          arrivals, leaves, hasArrivals: !!arrivals, hasLeaves: !!leaves, hasMoves: !!(arrivals || leaves),
-          blocks: keys.map((k) => {
-            const id = `${dd.key}-${k}`, prop = st.proposals[id], editing = st.slotEditing === id;
-            const hint = pos === 'mid' ? C.HINTS.mid[k][mi % 2] : C.HINTS[pos][k];
-            return {
-              id, time: C.SLOTS[k][0], label: prop ? C.SLOTS[k][1] : C.SLOTS[k][1] + ' · libre', hint,
-              cardBg: prop ? 'var(--bg2)' : 'transparent', cardBd: prop ? 'solid transparent' : 'dashed var(--line2)',
-              hasProposal: !!prop, noProposal: !prop, proposalTitle: prop ? prop.title : '', proposalBy: prop ? prop.by : '',
-              editing, notEditing: !editing, cta: prop ? 'Changer d’idée' : 'Proposer un truc',
-              draft: st.slotDraft, onDraft: (e) => this.setState({ slotDraft: e.target.value }),
-              quick: editing ? ideasSorted.slice(0, 4).map((i) => ({ id: i.id, text: i.text, pick: () => this.setState({ slotDraft: i.text }) })) : [],
-              startEdit: () => this.requireMe(() => this.setState({ slotEditing: id, slotDraft: prop ? prop.title : '' })),
-              submit: () => this.submitSlot(id), cancel: () => this.setState({ slotEditing: null })
-            };
-          })
-        };
-      });
-      const dayIdx = Math.min(st.day, nDays - 1);
-      const W = st.weather;
-      const normMax = ['5°', '6°', '5°', '4°'], normMin = ['−1°', '−2°', '−1°', '−2°'];
-      const weatherDays = days.map((x, i) => W && W[i]
-        ? { key: x.key, day: tabLabel(x.date), max: Math.round(W[i].max) + '°', min: Math.round(W[i].min) + '°', desc: this.wmo(W[i].code) + (W[i].rain >= 30 ? `, pluie ${W[i].rain} %` : '') }
-        : { key: x.key, day: tabLabel(x.date), max: normMax[i % 4], min: normMin[i % 4], desc: 'normale de saison' });
-      const pending = coming.filter((p) => !p.arriveDay).map((p) => p.name);
-
-      const nC = people.filter((p) => p.status === 'confirmé').length;
-      const maybe = people.filter((p) => p.status === 'à confirmer').map((p) => p.name);
-      const out = people.filter((p) => p.status === 'absent').map((p) => p.name);
-      const parts = [];
-      if (maybe.length) parts.push(maybe.length <= 3 ? `${joinNames(maybe)} ${maybe.length > 1 ? 'hésitent' : 'hésite'} encore` : `${maybe.length} hésitent encore`);
-      if (out.length) parts.push(out.length <= 3 ? `${joinNames(out)} ${out.length > 1 ? 'déclarent' : 'déclare'} forfait` : `${out.length} forfaits`);
-      const peopleRows = people.map((p) => {
-        const pill = p.status === 'confirmé' ? { bg: 'var(--acc)', fg: 'var(--on-acc)', bd: '1.5px solid var(--acc)' }
-          : p.status === 'à confirmer' ? { bg: 'transparent', fg: 'var(--ink)', bd: '1.5px dashed var(--line2)' }
-          : { bg: 'var(--bg3)', fg: 'var(--ink2)', bd: '1.5px solid transparent' };
-        const badge = [p.badge, me === p.name ? 'C’est toi' : ''].filter(Boolean).join(' · ');
-        const when = (k, t) => k ? keyLabel(k) + (t ? ' · ' + t.replace(':', ' h ') : '') : 'pas encore dit';
-        return {
-          id: p.id, name: p.name, badge, hasBadge: !!badge,
-          statusLabel: cap(p.status), pillBg: pill.bg, pillFg: pill.fg, pillBd: pill.bd,
-          cycle: () => this.cycleStatus(p.id),
-          coming: p.status !== 'absent',
-          fromText: p.from || 'on ne sait pas encore', arriveText: when(p.arriveDay, p.arriveTime), leaveText: when(p.leaveDay, p.leaveTime),
-          tags: p.tags || [], hasTags: (p.tags || []).length > 0, note: p.note || '', hasNote: !!p.note,
-          editLabel: me === p.name ? 'Modifier ma fiche' : 'Modifier la fiche',
-          edit: () => this.openForm(p.id)
-        };
-      });
-
-      const fd = st.fdraft, fp = st.formFor ? people.find((x) => x.id === st.formFor) : null;
-      const fIsMe = !!(fp && fp.name === me);
-      const dayChips = (field) => fd ? days.map((dd) => { const on = fd[field] === dd.key; return { key: dd.key, label: tabLabel(dd.date), on, ...chip(on), pick: () => this.setFD({ [field]: on ? '' : dd.key }) }; }) : [];
-
-      const { total, bal, tr } = this.split(people, st.expenses);
-      const payer = people.some((p) => p.name === st.ePayer) ? st.ePayer : (me && people.some((p) => p.name === me) ? me : (people[0] || {}).name || '');
-      const forList = st.eFor || activeNames;
-      const allOn = forList.length === people.length;
-      const balanceRows = bal.filter((b) => b.paid > 0 || b.owed > 0).sort((a, b) => b.net - a.net).map((b) => ({
-        key: b.name, name: b.name + (b.name === me ? ' (toi)' : ''),
-        meta: `a payé ${eur(b.paid)} · sa part ${eur(b.owed)}`,
-        netFmt: (b.net > 0 ? '+' : b.net < 0 ? '−' : '') + eur(Math.abs(b.net) / 100),
-        netLabel: b.net > 1 ? 'à recevoir' : b.net < -1 ? 'à rembourser' : 'quitte',
-        color: b.net > 1 ? 'var(--acc-text)' : 'var(--ink)'
-      }));
-      const transferRows = tr.map((t, i) => {
-        const mine = me && (t.from === me || t.to === me);
-        return { key: i, from: t.from === me ? 'Toi' : t.from, to: t.to === me ? 'toi' : t.to, amountFmt: eur(t.amount), bg: mine ? 'var(--bg3)' : 'var(--bg2)', bd: mine ? 'var(--acc)' : 'transparent' };
-      });
-      const expenseRows = [...st.expenses].sort((a, b) => (b.at || 0) - (a.at || 0)).map((e) => ({
-        id: e.id, label: e.label, amountFmt: eur(e.amount), removeLabel: 'Supprimer ' + e.label,
-        meta: `${e.payer} a payé · ${e.for.length === activeNames.length && activeNames.every((n) => e.for.includes(n)) ? 'pour tout le monde' : 'pour ' + e.for.join(', ')}`,
-        remove: () => this.removeExpense(e.id)
-      }));
-      const options = people.map((p) => html`<option key=${p.id} value=${p.name}>${p.name}</option>`);
-
-      const photos = st.photos;
-      const lb = st.lightbox != null ? photos[st.lightbox] : null;
-
-      const quotes = [...st.quotes].sort((a, b) => b.likes.length - a.likes.length || (a.at || 0) - (b.at || 0));
-      const rots = [-1.5, 1, -0.5, 1.5, -1, 0.75];
-      const quoteItems = quotes.map((q, i) => {
-        const top = i === 0 && q.likes.length > 0, liked = !!me && q.likes.includes(me);
-        return {
-          id: q.id, text: q.text, author: q.author, moment: q.moment, likes: q.likes.length, top, liked,
-          bg: top ? '#f2874a' : 'var(--paper)', sub: top ? '#1b0d04' : '#46535d', rot: rots[i % rots.length],
-          likeBg: liked ? '#0f2130' : 'transparent', likeFg: liked ? '#f3efe6' : '#0f2130',
-          like: () => this.toggleLike(q.id)
-        };
-      });
-      const qAuthor = people.some((p) => p.name === st.qAuthor) ? st.qAuthor : (me || (people[0] || {}).name || '');
-
-      const all = this.allSpots();
-      const counts = {}; all.forEach((x) => { counts[x.cat] = (counts[x.cat] || 0) + 1; });
-      const catChips = [['all', 'Tout', all.length]].concat(Object.keys(C.CATS).map((k) => [k, C.CATS[k], counts[k] || 0])).map(([k, label, count]) => ({ key: k, label, count, on: st.cat === k, ...chip(st.cat === k), select: () => this.setCat(k) }));
-      const spots = all.filter((x) => st.cat === 'all' || x.cat === st.cat);
-      const home = this.home();
-      const sel = st.selected === 'home' ? home : (all.find((x) => x.id === st.selected) || home);
-      const spotRows = spots.map((x) => ({ id: x.id, name: x.name, cat: C.CATS[x.cat] + (x.by ? ` · ajouté par ${x.by}` : ''), time: this.travel(x), on: x.id === st.selected, bg: x.id === st.selected ? 'var(--bg2)' : 'transparent', select: () => this.selectSpot(x.id, true) }));
-
-      const footerBig = phase === 'before' ? `J-${d}` : phase === 'during' ? `J${dayN}` : `J+${since}`;
-      const footerSub = phase === 'before' ? 'avant l’ouverture du QG. Romain a déjà fait sa valise, évidemment.' : phase === 'during' ? 'On y est. Lâche ton téléphone et va prendre un vin chaud.' : 'depuis le retour. Quelqu’un organise le prochain ?';
-      const em = st.playlistUrl && this.embedFor(st.playlistUrl);
-      const pf = this.platformOf(st.playlistUrl || '');
-
-      return {
-        st, me, phase, d, cdH: pad(hh), cdM: pad(m), secondsEl, dateLabel, dayN, nDays, since,
-        days, progDays, dayIdx, weatherDays, W, pending, tabLabel, ideasSorted,
-        nC, parts, peopleRows, fd, fp, fIsMe, dayChips, chip,
-        total, tr, payer, forList, allOn, balanceRows, transferRows, expenseRows, options, eur, activeNames,
-        photos, lb, f, quotes, quoteItems, qAuthor,
-        catChips, spotRows, sel, home, footerBig, footerSub, em, pf, pad
-      };
-    }
-
-    // --- Rendu (gabarit du design) ---------------------------------------------------------
+    // =========================================================================================
+    // RENDU
+    // =========================================================================================
     render() {
-      const v = this.renderVals(), st = v.st, C = App;
-      return html`<div style="position:relative;min-height:100vh;background:var(--bg);color:var(--ink);font-family:'Instrument Sans',system-ui,sans-serif;overflow-x:clip">
-        ${this.props.grain !== false && html`<div aria-hidden="true" class="qg-grain"></div>`}
-        ${this.renderSyncBanner(st)}
-        ${this.renderHero(v)}
-        ${this.renderNav(v)}
-        <main>
-          ${this.renderProgramme(v)}
-          ${this.renderBande(v)}
-          ${this.renderTricount(v)}
-          ${this.renderPhotos(v)}
-          ${this.renderPunchlines(v)}
-          ${this.renderCarte(v)}
-          ${this.renderPlaylist(v)}
-        </main>
-        ${this.renderFooter(v)}
-        ${this.renderLightbox(v)}
-        ${this.renderSheet(v)}
-        ${st.toast && html`<div role="status" style="position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1150;max-width:calc(100% - 32px);padding:12px 20px;border-radius:999px;background:#f3efe6;color:#0f2130;font-weight:600;font-size:15px;line-height:1.35;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.3)">${st.toast}</div>`}
+      const st = this.state, t = this.theme(), phase = this.phase();
+      const vars = Object.entries({ app: t.app, bg: t.bg, bg2: t.bg2, card: t.card, line: t.line, ink: t.ink, ink2: t.ink2, ink3: t.ink3, pri: t.pri, pritext: t.pritext, prisoft: t.prisoft, acc: t.acc, acctext: t.acctext, accsoft: t.accsoft, heroink: t.heroink, heroink2: t.heroink2, herosoft: t.herosoft, sheetr: t.sheetr, sheetpad: t.sheetpad, navbg: t.navbg, navbd: t.navbd, navink: t.navink, navon: t.navon, shadow: t.shadow }).map(([k, v]) => '--' + k + ':' + v).join(';');
+      const showNav = ['accueil', 'programme', 'tricount', 'moi', 'playlist', 'carte'].includes(st.screen) && !st.anim;
+      const screens = { onb: () => this.renderOnb(t), accueil: () => this.renderAccueil(t, phase), programme: () => this.renderProgramme(t), publier: () => this.renderPublier(t), tricount: () => this.renderTricount(t), moi: () => this.renderMoi(t, phase), profil: () => this.renderProfil(t), playlist: () => this.renderPlaylist(t), carte: () => this.renderCarte(t) };
+      const push = st.screen === 'onb' || ['publier', 'profil', 'playlist', 'carte'].includes(st.screen);
+      return html`<div ref=${this.rootRef} className="qg-app" style=${'position:relative;max-width:480px;margin:0 auto;min-height:100svh;background:var(--app);color:var(--ink);font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;transition:background .6s ease;' + vars}>
+        ${this.renderSyncBanner()}
+        <div key=${st.screen === 'onb' ? 'onb' + st.onbStep : st.screen} className=${'qg-screen' + (push ? ' qg-screen--push' : '')} style=${'padding-bottom:' + (showNav ? 'calc(120px + env(safe-area-inset-bottom))' : '0px')}>${(screens[st.screen] || screens.accueil)()}</div>
+        ${showNav && this.renderNav()}
+        ${this.renderSheet(t)}
+        ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="Photo en grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} onClick=${(e) => { if (e.target === e.currentTarget) this.closeLightbox(); }} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.94);display:flex;align-items:center;justify-content:center;padding:20px">
+          <img className=${st.lightboxOut ? 'qg-pop qg-pop--out' : 'qg-pop'} src=${st.lightbox} alt="Photo en grand" style="max-width:100%;max-height:82vh;border-radius:20px;object-fit:contain" />
+          <button onClick=${() => this.closeLightbox()} aria-label="Fermer la photo" style="position:absolute;top:calc(18px + env(safe-area-inset-top));right:18px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button>
+        </div>`}
+        ${this.renderAnim()}
+        ${st.toast && html`<div role="status" style="position:fixed;left:20px;right:20px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:1300;display:flex;justify-content:center;pointer-events:none"><span key=${st.toast} className=${st.toastOut ? 'qg-toast qg-toast--out' : 'qg-toast'} style="max-width:440px;padding:12px 18px;border-radius:999px;background:#151a3b;color:#ffffff;font-size:14px;font-weight:700;text-align:center;box-shadow:0 12px 30px rgba(21,26,59,.3)">${st.toast}</span></div>`}
       </div>`;
     }
 
-    renderHero(v) {
-      const st = v.st;
-      const big = "font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(72px,18vw,200px);line-height:.8";
-      const cdLabel = 'font-size:14px;font-weight:500;color:#c9d1d6';
-      return html`<header id="top" style="position:relative;isolation:isolate;min-height:100svh;display:flex;flex-direction:column;overflow:hidden;border-radius:0 0 32px 32px;background:#08131c;color:#f3efe6">
-        <div style="position:absolute;inset:0;z-index:-2">
-          <img src="hero-lac.jpg" alt="" style="width:100%;height:100%;object-fit:cover;display:block" />
-        </div>
-        <div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(8,19,28,.86) 0%,rgba(8,19,28,.55) 42%,rgba(8,19,28,.5) 58%,rgba(8,19,28,.95) 82%,#08131c 100%)"></div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:calc(16px + env(safe-area-inset-top)) clamp(16px,5vw,64px) 16px;pointer-events:none">
-          <div style="display:flex;align-items:center;gap:12px;pointer-events:auto">
-            <span aria-hidden="true" style="width:48px;height:48px;border-radius:50%;background:#f2874a;color:#1b0d04;display:grid;place-items:center;font-size:26px;line-height:1">✻</span>
-            <span style="font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase">QG · Annecy</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;pointer-events:auto">
-            <button onClick=${() => this.openMe()} style="min-height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(243,239,230,.38);background:rgba(8,19,28,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-weight:500;font-size:14px;cursor:pointer;white-space:nowrap" style-hover="border-color:#f3efe6">${v.me ? `Salut ${v.me}` : 'Tu es qui' + NB + '?'}</button>
-            <button onClick=${() => { const t = st.theme === 'light' ? 'dark' : 'light'; this.save('theme', t); this.setState({ theme: t }); }} aria-label=${st.theme === 'light' ? 'Passer en mode sombre' : 'Passer en mode clair'} title=${st.theme === 'light' ? 'Passer en mode sombre' : 'Passer en mode clair'} style="width:44px;height:44px;flex:none;border-radius:50%;border:1px solid rgba(243,239,230,.38);background:rgba(8,19,28,.45);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f3efe6;font-size:20px;line-height:1;cursor:pointer" style-hover="border-color:#f3efe6">◐</button>
-          </div>
-        </div>
-
-        <div style="padding:clamp(24px,6vh,64px) clamp(16px,5vw,64px) 0;display:flex;flex-direction:column;gap:16px;pointer-events:none">
-          <p style="margin:0;font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase">Le week-end · ${v.dateLabel}</p>
-          <h1 style="margin:0;padding-top:.14em;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(64px,20vw,270px);line-height:.84;text-transform:uppercase;text-shadow:0 2px 32px rgba(0,0,0,.35)">Opération<br />Reblochon</h1>
-        </div>
-
-        <div style="margin-top:auto;padding:48px clamp(16px,5vw,64px) clamp(40px,7vh,72px);display:flex;flex-direction:column;gap:32px;pointer-events:none">
-          <p style="margin:0;max-width:22ch;font-weight:500;font-size:clamp(24px,4.4vw,40px);line-height:1.15;text-wrap:balance">Quatre jours, un lac, huit potes. Neuf si Axel se décide.</p>
-
-          ${v.phase === 'before' && html`<div style="display:flex;flex-direction:column;gap:16px">
-            <span style="font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#c9d1d6">Le QG ouvre dans</span>
-            <div role="timer" style="display:flex;align-items:flex-end;flex-wrap:wrap;gap:16px clamp(16px,4vw,48px);font-variant-numeric:tabular-nums">
-              <div style="display:flex;flex-direction:column;gap:8px"><span style=${big + ';color:#f2874a'}>${String(v.d)}</span><span style=${cdLabel}>${v.d > 1 ? 'jours' : 'jour'}</span></div>
-              <div style="display:flex;flex-direction:column;gap:8px"><span style=${big}>${v.cdH}</span><span style=${cdLabel}>heures</span></div>
-              <div style="display:flex;flex-direction:column;gap:8px"><span style=${big}>${v.cdM}</span><span style=${cdLabel}>minutes</span></div>
-              <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:2px"><span style="color:#f3efe6">${v.secondsEl}</span><span style=${cdLabel}>secondes</span></div>
-            </div>
-          </div>`}
-          ${v.phase === 'during' && html`<div style="display:flex;flex-direction:column;gap:8px">
-            <span style=${big + ';text-transform:uppercase;color:#f2874a'}>On y est.</span>
-            <span style="font-size:18px;font-weight:500;color:#c9d1d6">Jour ${v.dayN} sur ${v.nDays}. Le téléphone, c’est pour les photos.</span>
-          </div>`}
-          ${v.phase === 'after' && html`<div style="display:flex;flex-direction:column;gap:8px">
-            <span style=${big + ';text-transform:uppercase;color:#f2874a'}>Il y a ${v.since} j.</span>
-            <span style="font-size:18px;font-weight:500;color:#c9d1d6">depuis le retour. Les photos, c’est plus bas.</span>
-          </div>`}
-
-          <div style="pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
-            <button onClick=${() => this.go('programme')} style="min-height:56px;padding:0 32px;border-radius:999px;border:0;background:#f2874a;color:#1b0d04;font-weight:600;font-size:17px;display:inline-flex;align-items:center;gap:12px;cursor:pointer;transition:transform .2s cubic-bezier(.2,.7,.3,1)" style-hover="transform:translateY(-2px)" style-active="transform:scale(.98)">Voir le programme <span aria-hidden="true">↓</span></button>
-            ${this.renderInstall()}
-          </div>
-        </div>
-      </header>`;
+    renderSyncBanner() {
+      const remote = this.store.remote;
+      if (remote && !this.state.syncFailed) return null;
+      const text = remote ? 'Connexion à la base impossible : ce que tu modifies n’est pas partagé.' : 'Mode test : ce que tu remplis reste sur ce téléphone.';
+      return html`<div role="status" style="position:sticky;top:0;z-index:1001;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:#ff4f8b;color:#1b0d04;font-weight:700;font-size:13px;line-height:1.35;text-align:center">
+        <span>${text}</span>
+        ${remote && html`<button onClick=${() => this.syncStore()} style="min-height:34px;padding:0 12px;border-radius:999px;border:1.5px solid #1b0d04;background:transparent;color:#1b0d04;font-weight:700;font-size:13px;cursor:pointer">Réessayer</button>`}
+      </div>`;
     }
 
-    renderNav(v) {
-      const st = v.st;
-      return html`<nav aria-label="Sections" style="position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1000;width:min(600px,calc(100% - 16px));display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:5px;border-radius:999px;background:rgba(8,19,28,.8);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(243,239,230,.14);box-shadow:0 16px 40px rgba(0,0,0,.35)">
-        ${App.SECTIONS.map(([id, num, label]) => {
-          const on = st.active === id;
-          return html`<button key=${id} onClick=${() => this.go(id)} aria-current=${on ? 'true' : undefined} style=${`min-height:52px;min-width:0;padding:0;border:0;border-radius:999px;background:${on ? '#f2874a' : 'transparent'};color:${on ? '#1b0d04' : '#c9d1d6'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:background .3s cubic-bezier(.2,.7,.3,1),color .3s`}>
-            <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:17px;line-height:1">${num}</span>
-            <span style="font-weight:600;font-size:10.5px;line-height:1;white-space:nowrap">${label}</span>
-          </button>`;
-        })}
+    renderNav() {
+      const cur = this.state.screen;
+      const item = (key, label, icon) => {
+        const on = cur === key || (key === 'moi' && ['playlist', 'carte'].includes(cur));
+        return html`<button onClick=${() => this.go(key)} aria-current=${on ? 'page' : undefined} style=${'min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;font-size:11px;cursor:pointer;color:' + (on ? 'var(--navon)' : 'var(--navink)') + ';font-weight:' + (on ? 800 : 600)}>${Ico(icon, 24)}${label}</button>`;
+      };
+      return html`<nav aria-label="Navigation principale" style="position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(452px,calc(100% - 28px));z-index:1000">
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;padding:9px 6px 7px;border-radius:30px;background:var(--navbg);border:1px solid var(--navbd);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 14px 36px rgba(21,26,59,.18),inset 0 1px 0 rgba(255,255,255,.55);transition:background .6s">
+          ${item('accueil', 'Accueil', I.home)}
+          ${item('programme', 'Programme', I.cal)}
+          <button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB) })} aria-label="Publier" style="justify-self:center;width:58px;height:58px;margin-top:-30px;border-radius:50%;border:0;background:#3f51e6;color:#ffffff;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(255,255,255,.35),0 12px 24px rgba(63,81,230,.45);cursor:pointer">${Ico(I.plus, 26, 2.6)}</button>
+          ${item('tricount', 'Tricount', I.wallet)}
+          ${item('moi', 'Moi', I.user)}
+        </div>
       </nav>`;
     }
 
-    renderProgramme(v) {
-      const st = v.st;
-      const visibleDays = st.wide ? v.progDays : [v.progDays[v.dayIdx]];
-      return html`<section id="programme" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('01', 'Le programme')}
-            <h2 style=${S.h2}>Le plan que personne ne suivra</h2>
-            <p style=${S.lead}>Rien n’est calé, et c’est voulu. Chacun dit quand il arrive, propose une idée dans un créneau libre, et vote pour celles des autres.</p>
+    // ---------------------------------------------------------------- page d'entrée
+    renderOnb(t) {
+      const st = this.state, step = st.onbStep, ios = st.platform === 'ios', ds = st.demoStep;
+      const people = st.people;
+      const next = () => { if (st.onbReturn && step === 1) return this.go(st.onbReturn, { onbReturn: null }); this.setState({ onbStep: Math.min(4, step + 1) }); };
+      const back = () => { if (st.onbReturn && step <= 1) return this.go(st.onbReturn, { onbReturn: null }); this.setState({ onbStep: Math.max(0, step - 1) }); };
+      const skip = () => { if (step === 0) this.setState({ onbStep: 2 }); else if (st.onbReturn) this.go(st.onbReturn, { onbReturn: null }); else this.setState({ onbStep: step === 1 ? 2 : step + 1 }); };
+      const finish = async (notif) => {
+        if (notif) await this.enableNotifs(true);
+        this.save('onboarded', true);
+        this.setState({ screen: 'accueil', onbStep: 0, onbReturn: null });
+        this.flash('Bienvenue au QG, ' + st.me + NB + '!');
+      };
+      const flakes = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 13) % 380, s: 3 + (i % 4), o: 0.45 + ((i * 7) % 5) / 10, dur: 5200 + ((i * 937) % 4000), dx: ((i * 29) % 41) - 20 }));
+      const head = html`<div style="display:flex;align-items:center;gap:12px;min-height:64px;padding:calc(10px + env(safe-area-inset-top)) 20px 0;box-sizing:border-box">
+        ${(step > 0 || st.onbReturn) && html`<button onClick=${back} aria-label="Étape précédente" style=${S.icoBtn + ';margin-left:-10px;color:var(--ink)'}>${Ico(I.back, 24)}</button>`}
+        <div aria-hidden="true" style="flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">${[0, 1, 2, 3, 4].map((i) => html`<span key=${i} style=${'height:5px;border-radius:999px;transition:background .3s;background:' + (i <= step ? 'var(--pri)' : 'var(--line)')}></span>`)}</div>
+        ${(step === 0 || step === 1 || step === 3) && html`<button onClick=${skip} style="min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:14px;cursor:pointer">${step === 0 ? 'J’ai déjà l’appli' : 'Plus tard'}</button>`}
+      </div>`;
+      let body = null;
+      if (step === 0) {
+        body = html`<div style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 20px 28px">
+          <div style="position:relative;overflow:hidden;height:440px;border-radius:32px;background:linear-gradient(160deg,#3f51e6 0%,#2563eb 55%,#5a48d6 100%);color:#ffffff;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding:24px;box-sizing:border-box">
+            ${flakes.map((f, i) => html`<span key=${i} aria-hidden="true" data-flake="1" data-fall="470" data-dur=${f.dur} data-dx=${f.dx} style=${`position:absolute;left:${f.x}px;top:-10px;width:${f.s}px;height:${f.s}px;border-radius:50%;background:#ffffff;opacity:${f.o}`}></span>`)}
+            <span aria-hidden="true" style="position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
+            <svg aria-hidden="true" data-rise="0" width="390" height="190" viewBox="0 0 390 190" style="position:absolute;left:-20px;bottom:270px;opacity:.35"><path d="M0 190 70 70l40 50 60-100 70 90 50-60 100 140z" fill="#ffffff" /></svg>
+            <svg aria-hidden="true" data-rise="1" width="390" height="150" viewBox="0 0 390 150" style="position:absolute;left:-10px;bottom:250px"><path d="M0 150 90 40l35 40 55-70 80 110 45-45 85 115z" fill="#ffffff" opacity=".9" /><path d="m180 10 18 24-12-4-10 12-8-10-12 6z" fill="#e7eefc" /></svg>
+            <span aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:360px;background:linear-gradient(180deg,rgba(42,60,201,0) 0%,rgba(42,60,201,.96) 22%,#2a3cc9 40%,#1f2fb8 100%)"></span>
+            <span aria-hidden="true" style="position:relative;width:52px;height:52px;border-radius:18px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I.snow, 28)}</span>
+            <h1 style="position:relative;margin:0;font-size:38px;font-weight:800;line-height:1.02;letter-spacing:-0.03em">Opération Reblochon</h1>
+            <p style="position:relative;margin:0;font-size:16px;line-height:1.45;color:#eef0ff">Le QG de la bande pour le week-end au ski à Annecy.</p>
+            <span style="position:relative;align-self:flex-start;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.2);font-size:13px;font-weight:700">11 → 14 déc. · Annecy</span>
           </div>
-
-          <div style="display:flex;flex-direction:column;gap:16px">
-            <span style="font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink2)">La météo à Annecy</span>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px">
-              ${v.weatherDays.map((w) => html`<div key=${w.key} style="padding:16px;border-radius:20px;background:var(--bg2);display:flex;flex-direction:column;gap:8px;min-width:0">
-                <span style="font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)">${w.day}</span>
-                <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:clamp(36px,8vw,56px);line-height:.9;color:var(--acc-text)">${w.max}</span>
-                <span style="font-size:14px;line-height:1.35;color:var(--ink2)">${w.min} · ${w.desc}</span>
-              </div>`)}
-            </div>
-            <p style="margin:0;font-size:14px;line-height:1.5;color:var(--ink2)">${v.W ? 'Prévisions Open-Meteo, mises à jour à chaque visite.' : 'Normales de décembre en attendant les vraies prévisions, qui arrivent à J-15. Bonnet, écharpe et seconde couche obligatoires.'}</p>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span aria-hidden="true" style="display:flex;padding-left:8px">${people.slice(0, 5).map((p) => html`<span key=${p.id} style="margin-left:-8px;border-radius:50%;border:2px solid var(--bg)">${Av(this.av(p), 34, 13)}</span>`)}</span>
+            <span style="font-size:14px;line-height:1.35;color:var(--ink2)"><strong style="color:var(--ink)">${people.filter((p) => p.status === 'confirmé').length} potes</strong> ont déjà dit oui.</span>
           </div>
-
-          ${v.pending.length > 0 && html`<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:20px 24px;border-radius:24px;border:1.5px dashed var(--line2)">
-            <p style="margin:0;max-width:56ch;font-size:16px;line-height:1.5"><strong style="font-weight:600">Pas encore dit quand ils arrivent${NB}:</strong> <span style="color:var(--ink2)">${v.pending.length <= 1 ? v.pending.join('') : v.pending.slice(0, -1).join(', ') + ' et ' + v.pending[v.pending.length - 1]}.</span></p>
-            <button onClick=${() => this.openMe()} style=${S.btnSm + ';white-space:nowrap'}>Je remplis ma fiche</button>
-          </div>`}
-
-          ${!st.wide && html`<div role="tablist" aria-label="Jour" style="position:sticky;top:12px;z-index:30;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;padding:4px;border-radius:999px;background:var(--bg2);box-shadow:0 8px 24px rgba(0,0,0,.18)">
-            ${v.days.map((x, i) => { const on = v.dayIdx === i; return html`<button key=${x.key} role="tab" aria-selected=${on} onClick=${() => this.setState({ day: i })} style=${`min-height:48px;min-width:0;padding:0 4px;border:0;border-radius:999px;background:${on ? 'var(--acc)' : 'transparent'};color:${on ? 'var(--on-acc)' : 'var(--ink)'};font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap;transition:background .25s cubic-bezier(.2,.7,.3,1)`}>${v.tabLabel(x.date)}</button>`; })}
-          </div>`}
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:48px 24px">
-            ${visibleDays.map((day) => html`<div key=${day.key} style="display:flex;flex-direction:column;gap:16px;min-width:0">
-              ${day.showTitle && html`<h3 style=${S.h3 + ';margin:0 0 8px'}>${day.title}</h3>`}
-              ${day.hasMoves && html`<div style="padding:16px 20px;border-radius:20px;background:var(--bg3);display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.45">
-                ${day.hasArrivals && html`<span><strong style="font-weight:600;color:var(--acc-text)">Arrivées</strong> · ${day.arrivals}</span>`}
-                ${day.hasLeaves && html`<span><strong style="font-weight:600">Départs</strong> · ${day.leaves}</span>`}
-              </div>`}
-              ${day.blocks.map((b) => html`<div key=${b.id} style="display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:start">
-                <div style="padding-top:18px;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:24px;line-height:1;font-variant-numeric:tabular-nums">${b.time}</div>
-                <div style=${`padding:16px 20px;border-radius:20px;background:${b.cardBg};border:1.5px ${b.cardBd};display:flex;flex-direction:column;gap:12px;min-width:0`}>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap">
-                    <span style="font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--acc-text)">${b.label}</span>
-                    ${b.hasProposal && html`<span style="font-size:14px;color:var(--ink2)">idée de ${b.proposalBy}</span>`}
-                  </div>
-                  ${b.hasProposal && html`<div style="font-weight:600;font-size:18px;line-height:1.3;text-wrap:pretty">${b.proposalTitle}</div>`}
-                  ${b.noProposal && html`<div style="font-size:15px;line-height:1.45;color:var(--ink2);text-wrap:pretty">${b.hint}</div>`}
-                  ${b.editing && html`<div style="display:flex;flex-direction:column;gap:8px">
-                    <input id=${'slot-' + b.id} value=${b.draft} onChange=${b.onDraft} placeholder="Ton idée, en une ligne" aria-label="Ton idée" style=${S.input} />
-                    <div style="display:flex;flex-wrap:wrap;gap:6px">
-                      ${b.quick.map((qk) => html`<button key=${qk.id} onClick=${qk.pick} style="min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--ink2);font-size:13px;font-weight:500;cursor:pointer" style-hover="color:var(--ink);border-color:var(--ink)">${qk.text}</button>`)}
-                    </div>
-                    <div style="display:flex;flex-wrap:wrap;gap:8px">
-                      <button onClick=${b.submit} style=${S.btnSm}>Proposer</button>
-                      <button onClick=${b.cancel} style="min-height:48px;padding:0 16px;border-radius:999px;border:0;background:transparent;color:var(--ink2);font-weight:600;font-size:15px;cursor:pointer">Annuler</button>
-                    </div>
-                  </div>`}
-                  ${b.notEditing && html`<button onClick=${b.startEdit} style="align-self:flex-start;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line2);background:transparent;color:var(--ink);font-weight:600;font-size:15px;cursor:pointer" style-hover="border-color:var(--ink)">${b.cta}</button>`}
+          <button onClick=${next} style=${S.cta + ';margin-top:auto;min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32)'}>C’est parti</button>
+        </div>`;
+      }
+      if (step === 1) {
+        const fPos = ios ? [['74px', '288px'], ['74px', '288px'], ['74px', '262px'], ['50%', '110px']] : [['136px', '19px'], ['136px', '19px'], ['94px', '100px'], ['50%', '110px']];
+        const steps = ios ? ['Touche Partager en bas de Safari', 'Choisis « Sur l’écran d’accueil »', 'Ouvre le QG depuis ton écran'] : ['Touche ⋮ en haut de Chrome', 'Choisis « Installer l’application »', 'Ouvre le QG depuis ton écran'];
+        const curStep = ds <= 1 ? 0 : ds === 2 ? 1 : 2;
+        const rowBg = ds === 2 ? '#3f51e6' : '#ffffff', rowFg = ds === 2 ? '#ffffff' : '#151a3b';
+        const ring = ds === 1 ? '0 0 0 4px rgba(63,81,230,.35)' : 'none';
+        const installed = this.isStandalone();
+        body = html`<div style="flex:1;display:flex;flex-direction:column;gap:18px;padding:16px 20px 28px">
+          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Installe l’appli</h1><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">${installed ? 'C’est déjà fait : tu es dans l’appli. Bien joué.' : 'Une icône sur ton écran d’accueil, et le QG s’ouvre en plein écran.'}</p></div>
+          <div role="radiogroup" aria-label="Ton téléphone" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;border-radius:16px;background:var(--bg2)">
+            ${[['ios', 'iPhone'], ['android', 'Android']].map(([k, label]) => { const on = st.platform === k; return html`<button key=${k} role="radio" aria-checked=${on} onClick=${() => this.setState({ platform: k, demoStep: 0 })} style=${'min-height:42px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'transparent') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 4px 12px var(--shadow)' : 'none')}>${label}</button>`; })}
+          </div>
+          <div style="display:flex;align-items:center;gap:16px">
+            <div aria-hidden="true" style="position:relative;flex:none;width:164px;height:320px;border-radius:32px;background:#151a3b;padding:8px;box-sizing:border-box;box-shadow:0 20px 40px rgba(21,26,59,.25)">
+              <div style="position:relative;width:100%;height:100%;border-radius:25px;overflow:hidden;background:#ffffff">
+                <div style=${'position:absolute;inset:0;transition:opacity .4s;opacity:' + (ds === 3 ? 0 : 1)}>
+                  <div style="margin:10px 8px 0;height:18px;border-radius:9px;background:#eef3fd;font-size:8px;line-height:18px;text-align:center;color:#5f6787">operation-reblochon…</div>
+                  <div style="margin:8px;height:92px;border-radius:14px;background:#3f51e6;display:flex;align-items:flex-end;padding:8px;box-sizing:border-box;color:#ffffff;font-size:11px;font-weight:800">Opération Reblochon</div>
+                  <div style="margin:0 8px;display:flex;flex-direction:column;gap:6px"><span style="height:8px;border-radius:4px;background:#e3e9f7;width:80%"></span><span style="height:8px;border-radius:4px;background:#e3e9f7;width:60%"></span><span style="height:40px;border-radius:10px;background:#eef3fd"></span><span style="height:40px;border-radius:10px;background:#ffe8f0"></span></div>
+                  ${ios ? html`<div style="position:absolute;left:0;right:0;bottom:0;height:34px;background:#f2f4fb;border-top:1px solid #e3e9f7;display:flex;align-items:center;justify-content:center"><span style=${'width:22px;height:22px;border-radius:7px;display:grid;place-items:center;color:#3f51e6;box-shadow:' + ring}>${Ico(I.share, 14, 2.4)}</span></div>`
+                    : html`<span style=${'position:absolute;right:6px;top:8px;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;color:#151a3b;box-shadow:' + ring}>${Dots()}</span>`}
                 </div>
-              </div>`)}
+                ${ios ? html`<div style=${'position:absolute;left:0;right:0;bottom:0;padding:10px 8px 12px;border-radius:16px 16px 0 0;background:#f2f4fb;box-shadow:0 -8px 20px rgba(21,26,59,.15);transition:transform .45s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;gap:5px;font-size:9px;font-weight:700;color:#151a3b;transform:translateY(' + (ds === 2 ? '0%' : '110%') + ')'}><span style="padding:8px;border-radius:8px;background:#ffffff">Copier</span><span style="padding:8px;border-radius:8px;background:#ffffff">Ajouter aux favoris</span><span style=${'padding:8px;border-radius:8px;transition:background .3s;background:' + rowBg + ';color:' + rowFg}>Sur l’écran d’accueil</span></div>`
+                  : html`<div style=${'position:absolute;right:6px;top:34px;width:120px;padding:6px;border-radius:12px;background:#ffffff;box-shadow:0 8px 24px rgba(21,26,59,.2);transform-origin:top right;transition:opacity .3s,transform .3s;display:flex;flex-direction:column;gap:4px;font-size:9px;font-weight:700;color:#151a3b;opacity:' + (ds === 2 ? 1 : 0) + ';transform:scale(' + (ds === 2 ? 1 : 0.85) + ')'}><span style="padding:7px">Nouvel onglet</span><span style="padding:7px">Partager</span><span style=${'padding:7px;border-radius:8px;transition:background .3s;background:' + rowBg + ';color:' + rowFg}>Installer l’application</span></div>`}
+                <div style=${'position:absolute;inset:0;background:linear-gradient(170deg,#7c8cff,#ff9bbd);transition:opacity .4s;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:28px 12px;align-content:start;opacity:' + (ds === 3 ? 1 : 0)}>
+                  ${[0, 1, 2, 3, 4, 5].map((i) => html`<span key=${i} style="aspect-ratio:1;border-radius:9px;background:rgba(255,255,255,.45)"></span>`)}
+                  <span style="display:flex;flex-direction:column;align-items:center;gap:3px"><span style=${'width:100%;aspect-ratio:1;border-radius:9px;background:#3f51e6;color:#ffffff;display:grid;place-items:center;transition:transform .45s cubic-bezier(.3,1.6,.5,1);transform:scale(' + (ds === 3 ? 1 : 0.2) + ')'}>${Ico(I.snow, 16)}</span><span style="font-size:6px;font-weight:700;color:#ffffff;white-space:nowrap">QG Annecy</span></span>
+                </div>
+                <span style=${'position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(63,81,230,.28);border:2px solid #3f51e6;transition:left .55s cubic-bezier(.3,.8,.3,1),top .55s cubic-bezier(.3,.8,.3,1),transform .2s,opacity .3s;left:' + fPos[ds][0] + ';top:' + fPos[ds][1] + ';transform:scale(' + (ds === 1 ? 0.7 : 1) + ');opacity:' + (ds === 3 ? 0 : 1)}></span>
+              </div>
+            </div>
+            <ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;min-width:0">
+              ${steps.map((text, i) => { const on = curStep === i; return html`<li key=${i} style=${'display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:16px;transition:background .3s;background:' + (on ? 'var(--prisoft)' : 'transparent')}><span style=${'width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:' + (on ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (on ? '#ffffff' : 'var(--ink2)')}>${i + 1}</span><span style="font-size:13px;font-weight:600;line-height:1.35">${text}</span></li>`; })}
+            </ol>
+          </div>
+          <p style="margin:0;padding:12px 14px;border-radius:16px;background:var(--accsoft);color:var(--acctext);font-size:13px;font-weight:600;line-height:1.4">${ios ? 'Lien ouvert depuis WhatsApp ou Messenger ? Choisis d’abord « Ouvrir dans Safari ».' : 'Lien ouvert depuis WhatsApp ou Messenger ? Choisis d’abord « Ouvrir dans Chrome ».'}</p>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+            ${this.installEvt && !installed && html`<button onClick=${async () => { await this.install(); }} style=${S.cta + ';min-height:58px'}>Installer maintenant</button>`}
+            <button onClick=${next} style=${(this.installEvt && !installed ? S.ghost : S.cta) + ';min-height:56px'}>${st.onbReturn ? 'C’est fait, retour au profil' : 'C’est fait'}</button>
+          </div>
+        </div>`;
+      }
+      if (step === 2) {
+        body = html`<div style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 20px 28px">
+          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Qui es-tu${NB}?</h1><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">Touche ton prénom. Pas de mot de passe, on se fait confiance.</p></div>
+          <div role="radiogroup" aria-label="Ton prénom" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+            ${people.map((p) => { const on = st.pick === p.name; return html`<button key=${p.id} role="radio" aria-checked=${on} onClick=${() => this.setState({ pick: p.name })} style=${'position:relative;min-height:104px;border-radius:22px;border:2px solid ' + (on ? 'var(--pri)' : 'transparent') + ';background:' + (on ? 'var(--prisoft)' : 'var(--bg2)') + ';color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:inherit;cursor:pointer'}>
+              ${Av(this.av(p), 52, 19)}<span style="font-size:14px;font-weight:700">${p.name}</span>
+              ${on && html`<span aria-hidden="true" style="position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:var(--pri);color:#ffffff;display:grid;place-items:center">${Ico(I.check, 12, 3.4)}</span>`}
+            </button>`; })}
+          </div>
+          <button disabled=${!st.pick} onClick=${() => { if (!st.pick) return; this.save('me', st.pick); this.setState({ me: st.pick, onbStep: 3 }, () => this.loadFiche()); }} style=${S.cta + ';margin-top:auto;min-height:58px;background:' + (st.pick ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (st.pick ? '#ffffff' : 'var(--ink2)') + ';cursor:' + (st.pick ? 'pointer' : 'default')}>${st.pick ? 'C’est moi, ' + st.pick : 'Choisis ton prénom'}</button>
+        </div>`;
+      }
+      if (step === 3) {
+        if (!st.fiche) setTimeout(() => this.loadFiche(), 0);
+        body = html`<div style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 20px 28px">
+          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Ta fiche, ${st.me}</h1><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">Trente secondes. Toute la bande la verra, et tu pourras la changer plus tard.</p></div>
+          ${st.fiche && this.renderFicheForm()}
+          <button onClick=${() => { this.saveFiche(); this.setState({ onbStep: 4 }); }} style=${S.cta + ';margin-top:auto;min-height:58px'}>Enregistrer ma fiche</button>
+        </div>`;
+      }
+      if (step === 4) {
+        body = html`<div style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 20px 28px">
+          <div style="display:flex;justify-content:center;padding-top:8px"><span aria-hidden="true" data-swing="1" style="width:88px;height:88px;border-radius:30px;background:var(--prisoft);color:var(--pritext);display:grid;place-items:center;transform-origin:50% 10%">${Ico(I.bell, 44)}</span></div>
+          <div style="display:flex;flex-direction:column;gap:6px;text-align:center"><h1 style=${S.h1}>Reste dans la boucle</h1><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">Une photo, une dépense, l’ouverture du QG${NB}: on te prévient. <strong style="color:var(--ink)">5 notifications max par jour</strong>, promis.</p></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${[['Margaud a posté une photo au Pont des Amours', '14:02'], ['Karla a ajouté une dépense · ta part 9,60 €', '17:45'], ['Le QG ouvre dans 1 h. Les clés sont prêtes.', '15:00']].map(([text, time], i) => html`<div key=${i} data-slide=${i} style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 20px var(--shadow)">
+              <span aria-hidden="true" style="width:38px;height:38px;flex:none;border-radius:11px;background:#3f51e6;color:#ffffff;display:grid;place-items:center">${Ico(I.snow, 20)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>QG Annecy</span><span style="font-weight:500;color:var(--ink2)">${time}</span></span><span style="font-size:13px;color:var(--ink2)">${text}</span></span>
             </div>`)}
           </div>
-
-          <div style="display:flex;flex-direction:column;gap:16px;max-width:760px">
-            <h3 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:clamp(40px,7vw,64px);line-height:.9;text-transform:uppercase">Les idées en lice</h3>
-            <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Tape sur «${NB}Chaud${NB}» si ça te tente. Les plus populaires remontent, Romain tranche.</p>
-            <div style="display:flex;flex-direction:column">
-              ${v.ideasSorted.map((i) => { const voted = !!v.me && i.votes.includes(v.me), c = v.chip(voted); return html`<div key=${i.id} style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)">
-                <div style="min-width:0"><div style="font-weight:600;font-size:17px;line-height:1.35;text-wrap:pretty">${i.text}</div><div style="font-size:14px;line-height:1.4;color:var(--ink2)">${i.by ? `Proposé par ${i.by}` : 'Envisagé par la bande'}</div></div>
-                <button onClick=${() => this.toggleVote(i.id)} aria-pressed=${voted} style=${S.chipBtn(c) + ';white-space:nowrap'}>Chaud · ${i.votes.length}</button>
-              </div>`; })}
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <input id="idea-draft" value=${st.ideaDraft} onChange=${(e) => this.setState({ ideaDraft: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') this.addIdea(); }} placeholder="Une autre idée ?" aria-label="Nouvelle idée" style="flex:1 1 220px;min-width:0;min-height:48px;padding:12px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:16px" />
-              <button onClick=${() => this.addIdea()} style=${S.btnSm}>Ajouter l’idée</button>
-            </div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+            <button onClick=${() => finish(true)} style=${S.cta + ';min-height:58px'}>Activer les notifications</button>
+            <button onClick=${() => finish(false)} style="min-height:50px;border-radius:18px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Pas maintenant</button>
           </div>
-        </div>
-      </section>`;
+        </div>`;
+      }
+      return html`<div style="min-height:100svh;box-sizing:border-box;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)">${head}${body}</div>`;
     }
 
-    renderBande(v) {
-      const st = v.st;
-      return html`<section id="bande" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('02', 'Qui vient')}
-            <h2 style=${S.h2}>La bande, presque au complet</h2>
-            <p style=${S.lead}>Chacun remplit sa fiche${NB}: quand il arrive, quand il repart, ce qu’il ramène. Pas de compte, pas de mot de passe, on se fait confiance.</p>
+    renderFicheForm() {
+      const st = this.state, f = st.fiche, days = this.dayList();
+      const move = (dayKey, timeKey, label, aria, editKey) => {
+        const v = f[timeKey] || '', editing = st.timeEdit === editKey;
+        const open = (e) => { const el = e.currentTarget; try { if (el.showPicker) el.showPicker(); } catch (x) { this.setState({ timeEdit: editKey }); } };
+        return html`<div style="display:flex;flex-direction:column;gap:10px">
+          <span style=${S.label}>${label}</span>
+          <div role="radiogroup" aria-label=${label} style=${'display:grid;grid-template-columns:repeat(' + days.length + ',minmax(0,1fr));gap:6px'}>
+            ${days.map((d) => { const on = f[dayKey] === d.key; return html`<button key=${d.key} role="radio" aria-checked=${on} onClick=${() => this.setFiche({ [dayKey]: on ? '' : d.key })} style=${'min-height:56px;border-radius:14px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:inherit;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (on ? '#ffffff' : 'var(--ink)')}><span style="font-size:11px;font-weight:600;opacity:.8">${this.dayShort(d.date)}</span><span style="font-size:17px;font-weight:800">${this.fd(d.date, { day: 'numeric' })}</span></button>`; })}
           </div>
-
-          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 40px">
-            <div style="display:flex;align-items:baseline;gap:8px">
-              <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(88px,18vw,160px);line-height:.8;color:var(--acc-text)">${v.nC}</span>
-              <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:40px;line-height:.9">/ ${st.people.length}</span>
-            </div>
-            <p style="margin:0;max-width:44ch;font-size:17px;line-height:1.5;color:var(--ink2)">${'confirmés.' + (v.parts.length ? ' ' + v.parts.join(', ') + '.' : ' Tout le monde vient, c’est historique.')}</p>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px">
-            ${v.peopleRows.map((p) => html`<article key=${p.id} style="padding:24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:16px;min-width:0">
-              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-                <div style="display:flex;flex-direction:column;gap:6px;min-width:0">
-                  <h3 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:44px;line-height:.9;text-transform:uppercase;overflow-wrap:anywhere">${p.name}</h3>
-                  ${p.hasBadge && html`<span style="font-size:13px;font-weight:600;color:var(--acc-text)">${p.badge}</span>`}
-                </div>
-                <button onClick=${p.cycle} title="Changer le statut" style=${`flex:none;min-height:44px;padding:0 16px;border-radius:999px;border:${p.pillBd};background:${p.pillBg};color:${p.pillFg};font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background .25s,color .25s`}>${p.statusLabel}</button>
-              </div>
-              ${p.coming && html`<div style="display:flex;flex-direction:column;gap:6px;font-size:15px;line-height:1.4">
-                <span><span style="color:var(--ink2)">Part de</span> ${p.fromText}</span>
-                <span><span style="color:var(--ink2)">Arrive</span> ${p.arriveText}</span>
-                <span><span style="color:var(--ink2)">Repart</span> ${p.leaveText}</span>
-              </div>`}
-              ${p.hasTags && html`<div style="display:flex;flex-wrap:wrap;gap:8px">
-                ${p.tags.map((t) => html`<span key=${t} style="padding:6px 12px;border-radius:999px;background:var(--bg3);font-size:13px;font-weight:600">${t}</span>`)}
-              </div>`}
-              ${p.hasNote && html`<p style="margin:0;font-size:16px;line-height:1.45;color:var(--ink2);text-wrap:pretty">${p.note}</p>`}
-              <button onClick=${p.edit} style="align-self:flex-start;margin-top:auto;min-height:44px;padding:0;border:0;background:none;color:var(--ink);font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:4px;cursor:pointer" style-hover="color:var(--acc-text)">${p.editLabel}</button>
-            </article>`)}
-            <div style="padding:24px;border-radius:24px;border:1.5px dashed var(--line2);display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0">
-              <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:32px;line-height:.95;text-transform:uppercase">Un +1 de dernière minute${NB}?</span>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input id="new-person" value=${st.newPerson} onChange=${(e) => this.setState({ newPerson: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') this.addPerson(); }} placeholder="Prénom" aria-label="Prénom" style="flex:1 1 140px;min-width:0;min-height:48px;padding:12px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:16px" />
-                <button onClick=${() => this.addPerson()} style=${S.btnSm}>Ajouter</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>`;
-    }
-
-    renderTricount(v) {
-      const st = v.st, people = st.people;
-      const tile = 'padding:24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:12px';
-      const tileLabel = 'font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)';
-      const tileNum = "font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(48px,9vw,72px);line-height:.85;font-variant-numeric:tabular-nums";
-      const hasExpenses = st.expenses.length > 0;
-      return html`<section id="tricount" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('03', 'Le tricount')}
-            <h2 style=${S.h2}>Les bons comptes font les bons potes</h2>
-            <p style=${S.lead}>Ajoute chaque dépense, le site fait les maths et trouve le minimum de virements. Plus aucune excuse.</p>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px">
-            <div style=${tile}><span style=${tileLabel}>Total dépensé</span><span style=${tileNum + ';color:var(--acc-text)'}>${v.eur(v.total)}</span></div>
-            <div style=${tile}><span style=${tileLabel}>Part moyenne</span><span style=${tileNum}>${v.eur(v.activeNames.length ? v.total / v.activeNames.length : 0)}</span></div>
-            <div style=${tile}><span style=${tileLabel}>Virements pour solder</span><span style=${tileNum}>${String(v.tr.length)}</span></div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:48px 32px;align-items:start">
-            <div style="display:flex;flex-direction:column;gap:40px;min-width:0">
-              <div style="display:flex;flex-direction:column;gap:12px">
-                <h3 style=${S.h3 + ';margin:0 0 4px'}>Qui doit quoi à qui</h3>
-                ${v.transferRows.map((t) => html`<div key=${t.key} style=${`display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 20px;border-radius:20px;background:${t.bg};border:1.5px solid ${t.bd}`}>
-                  <div style="font-size:17px;line-height:1.35;min-width:0"><strong style="font-weight:600">${t.from}</strong> <span style="color:var(--ink2)">rembourse</span> <strong style="font-weight:600">${t.to}</strong></div>
-                  <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:32px;line-height:1;color:var(--acc-text);white-space:nowrap;font-variant-numeric:tabular-nums">${t.amountFmt}</div>
-                </div>`)}
-                ${v.tr.length === 0 && html`<p style="margin:0;max-width:40ch;font-size:17px;line-height:1.5;color:var(--ink2)">${hasExpenses ? 'Tout le monde est quitte. Profitez-en, ça ne durera pas.' : 'Aucune dépense pour l’instant. Le premier qui paie une tournée de vin chaud, c’est ici.'}</p>`}
-              </div>
-              ${hasExpenses && html`<div style="display:flex;flex-direction:column">
-                <h3 style=${S.h3 + ';margin:0 0 12px'}>Le détail par tête</h3>
-                ${v.balanceRows.map((r) => html`<div key=${r.key} style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)">
-                  <div style="min-width:0"><div style="font-weight:600;font-size:16px">${r.name}</div><div style="font-size:14px;line-height:1.4;color:var(--ink2)">${r.meta}</div></div>
-                  <div style="text-align:right"><div style=${`font-weight:700;font-size:17px;color:${r.color};white-space:nowrap;font-variant-numeric:tabular-nums`}>${r.netFmt}</div><div style="font-size:13px;color:var(--ink2)">${r.netLabel}</div></div>
-                </div>`)}
-              </div>`}
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:32px;min-width:0">
-              <div style="padding:24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:20px">
-                <h3 style=${S.h3}>Ajouter une dépense</h3>
-                <label style=${S.label}>Pour quoi
-                  <input id="e-label" value=${st.eLabel} onChange=${(e) => this.setState({ eLabel: e.target.value, eError: '' })} placeholder="Ex. : la tournée de vin chaud" style=${S.input} />
-                </label>
-                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
-                  <label style=${S.label + ';min-width:0'}>Combien (€)
-                    <input id="e-amount" value=${st.eAmount} onChange=${(e) => this.setState({ eAmount: e.target.value, eError: '' })} inputMode="decimal" placeholder="0,00" style=${S.input} />
-                  </label>
-                  <label style=${S.label + ';min-width:0'}>Payé par
-                    <select id="e-payer" value=${v.payer} onChange=${(e) => this.setState({ ePayer: e.target.value })} style=${S.input}>${v.options}</select>
-                  </label>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:12px">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-                    <span style="font-size:14px;font-weight:600;color:var(--ink2)">Pour qui · ${v.forList.length > 1 ? `${v.forList.length} personnes` : `${v.forList.length} personne`}</span>
-                    <button onClick=${() => this.setState({ eFor: v.allOn ? [] : people.map((p) => p.name), eError: '' })} style=${S.link}>${v.allOn ? 'Personne' : 'Tout le monde'}</button>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px">
-                    ${people.map((p) => { const on = v.forList.includes(p.name), c = v.chip(on); return html`<button key=${p.id} onClick=${() => this.setState({ eFor: on ? v.forList.filter((n) => n !== p.name) : [...v.forList, p.name], eError: '' })} aria-pressed=${on} style=${S.chipBtn(c)}>${p.name}</button>`; })}
-                  </div>
-                </div>
-                ${st.eError && html`<p role="alert" style="margin:0;font-size:15px;line-height:1.45;color:var(--acc-text);font-weight:600">${st.eError}</p>`}
-                <button onClick=${() => this.addExpense(v.payer, v.forList)} style=${S.btn} style-active="transform:scale(.98)">Ajouter la dépense</button>
-              </div>
-
-              ${hasExpenses && html`<div style="display:flex;flex-direction:column">
-                <h3 style=${S.h3 + ';margin:0 0 4px'}>Les dépenses</h3>
-                ${v.expenseRows.map((e) => html`<div key=${e.id} style="display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">
-                  <div style="min-width:0"><div style="font-weight:600;font-size:16px;line-height:1.35">${e.label}</div><div style="font-size:14px;line-height:1.4;color:var(--ink2)">${e.meta}</div></div>
-                  <div style="font-weight:700;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums">${e.amountFmt}</div>
-                  <button onClick=${e.remove} aria-label=${e.removeLabel} style="width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--ink2);font-size:22px;line-height:1;cursor:pointer" style-hover="background:var(--bg2);color:var(--ink)">×</button>
-                </div>`)}
-              </div>`}
-            </div>
-          </div>
-        </div>
-      </section>`;
-    }
-
-    renderPhotos(v) {
-      const st = v.st;
-      const ph = v.photos;
-      const placeholder = (txt) => html`<div key=${txt} style="aspect-ratio:4/5;max-width:100%;border-radius:16px;border:1px solid var(--line);background:repeating-linear-gradient(135deg,var(--bg2) 0 10px,transparent 10px 20px);display:flex;align-items:flex-end;padding:16px"><span style="font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.4;color:var(--ink2)">${txt}</span></div>`;
-      return html`<section id="photos" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('04', 'La photothèque')}
-            <h2 style=${S.h2}>Pièces à conviction</h2>
-            <p style=${S.lead}>Ce qui se passe à Annecy reste sur ce site. Chaque photo est signée par celui qui l’a postée.</p>
-          </div>
-
-          <div onDragOver=${(e) => { e.preventDefault(); if (!st.dragging) this.setState({ dragging: true }); }} onDragLeave=${() => this.setState({ dragging: false })} onDrop=${(e) => { e.preventDefault(); this.setState({ dragging: false }); this.addFiles(e.dataTransfer && e.dataTransfer.files); }} style=${`padding:clamp(40px,6vw,64px) 24px;border-radius:28px;border:2px dashed ${st.dragging ? 'var(--acc)' : 'var(--line2)'};background:${st.dragging ? 'var(--bg3)' : 'var(--bg2)'};display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px;transition:background .2s,border-color .2s`}>
-            <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(40px,8vw,72px);line-height:.88;text-transform:uppercase;text-wrap:balance">Balance tes photos</span>
-            <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Glisse-les ici, ou${NB}:</p>
-            <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} style="min-height:52px;padding:0 28px;border-radius:999px;border:0;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:16px;cursor:pointer" style-active="transform:scale(.98)">Choisir des photos</button>
-            <p style="margin:0;font-size:14px;line-height:1.5;color:var(--ink2)">${v.me ? `Tes photos seront signées ${v.me}. Elles sont réduites à 1${NB}280 px pour rester légères.` : 'On te demandera ton prénom avant l’envoi.'}</p>
-            <input id="photo-files" ref=${this.fileRef} type="file" accept="image/*" multiple onChange=${(e) => { const fl = e.target.files; this.addFiles(fl); e.target.value = ''; }} style="display:none" />
-          </div>
-
-          ${ph.length > 0 && html`<div style="columns:3 220px;column-gap:8px">
-            ${ph.map((p, i) => html`<button key=${p.id} onClick=${() => this.setState({ lightbox: i })} aria-label=${`Photo postée par ${p.by}`} style="display:block;width:100%;margin:0 0 8px;padding:0;border:0;border-radius:16px;overflow:hidden;position:relative;break-inside:avoid;cursor:zoom-in;background:var(--bg2)">
-              <img src=${p.src} alt=${`Photo postée par ${p.by}`} loading="lazy" style="display:block;width:100%;height:auto" />
-              <span style="position:absolute;left:8px;bottom:8px;padding:6px 12px;border-radius:999px;background:rgba(8,19,28,.8);color:#f3efe6;font-size:13px;font-weight:600">${p.by}</span>
-            </button>`)}
-          </div>`}
-          ${ph.length === 0 && html`<div style="display:flex;flex-direction:column;gap:24px">
-            <p style="margin:0;max-width:28ch;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:clamp(32px,5vw,48px);line-height:1;text-transform:uppercase;text-wrap:balance">Aucune photo pour l’instant. C’est que personne n’a encore fait de bêtise.</p>
-            <div aria-hidden="true" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px">
-              ${placeholder('la photo de groupe ratée')}${placeholder('le marché de Noël, flou')}${placeholder('Fafa face à la fondue')}
-            </div>
-          </div>`}
-        </div>
-      </section>`;
-    }
-
-    renderPunchlines(v) {
-      const st = v.st;
-      const postit = 'padding:24px;border-radius:6px 6px 24px 6px';
-      return html`<section id="punchlines" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('05', 'Le mur de punchlines')}
-            <h2 style=${S.h2}>Ils l’ont vraiment dit</h2>
-            <p style=${S.lead}>Les phrases cultes, avec l’auteur et le moment du crime. Les plus votées remontent en haut du mur.</p>
-          </div>
-
-          ${!st.qOpen && html`<button onClick=${() => this.requireMe(() => this.setState({ qOpen: true }))} style="align-self:flex-start;min-height:52px;padding:0 28px;border-radius:999px;border:0;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:16px;cursor:pointer" style-active="transform:scale(.98)">Ajouter une punchline</button>`}
-          ${st.qOpen && html`<div style="max-width:640px;padding:24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:16px">
-            <label style=${S.label}>La phrase
-              <textarea id="q-text" value=${st.qText} onChange=${(e) => this.setState({ qText: e.target.value })} rows="3" placeholder="« On rentre à minuit, max. »" style="width:100%;padding:12px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:18px;line-height:1.4;font-weight:400;resize:vertical"></textarea>
+          <span style="display:flex;align-items:center;gap:4px">
+            <label style=${'position:relative;flex:1;display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-radius:16px;background:var(--card);cursor:pointer;border:1.5px solid ' + (v ? 'var(--pri)' : 'var(--line)')}>
+              <span aria-hidden="true" style=${S.tile('var(--accsoft)', 'var(--acc)', 34) + ';border-radius:11px'}>${Ico(I.clock, 18, 2.2)}</span>
+              <span style="flex:1;display:flex;flex-direction:column;gap:1px;line-height:1.2"><span style="font-size:11px;font-weight:600;color:var(--ink2)">Heure</span><span style=${'font-size:15px;font-weight:700;color:' + (v ? 'var(--ink)' : 'var(--ink2)')}>${v ? this.fmtTime(v) : 'Choisir l’heure'}</span></span>
+              <input type="time" value=${v} onChange=${(e) => this.setFiche({ [timeKey]: e.target.value })} onClick=${open} onBlur=${() => { if (this.state.timeEdit === editKey) this.setState({ timeEdit: '' }); }} aria-label=${aria} style=${'position:absolute;inset:0;width:100%;height:100%;box-sizing:border-box;margin:0;padding:0 16px;border:0;border-radius:16px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;opacity:' + (editing ? 1 : 0)} />
             </label>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px">
-              <label style=${S.label + ';min-width:0'}>Qui l’a dit
-                <select id="q-author" value=${v.qAuthor} onChange=${(e) => this.setState({ qAuthor: e.target.value })} style=${S.input}>${v.options}</select>
-              </label>
-              <label style=${S.label + ';min-width:0'}>Quand
-                <input id="q-moment" value=${st.qMoment} onChange=${(e) => this.setState({ qMoment: e.target.value })} placeholder="Samedi, 2 h du mat’" style=${S.input} />
-              </label>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px">
-              <button onClick=${() => this.addQuote(v.qAuthor)} style=${S.btn}>Afficher au mur</button>
-              <button onClick=${() => this.setState({ qOpen: false })} style=${S.ghost}>Annuler</button>
-            </div>
-          </div>`}
-
-          ${v.quoteItems.length === 0 && html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:24px;padding:8px 4px">
-            <div style=${postit + ';border:1.5px dashed var(--line2);min-height:240px;display:flex;flex-direction:column;justify-content:space-between;gap:16px;transform:rotate(-1deg)'}>
-              <p style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:36px;line-height:.95;text-transform:uppercase;text-wrap:balance">Le mur est vide.</p>
-              <p style="margin:0;font-size:16px;line-height:1.45;color:var(--ink2)">Soit vous êtes sages, soit le week-end n’a pas commencé. On parie sur la deuxième option.</p>
-            </div>
-          </div>`}
-          ${v.quoteItems.length > 0 && html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:24px;padding:8px 4px">
-            ${v.quoteItems.map((q) => html`<figure key=${q.id} style=${`margin:0;${postit};background:${q.bg};color:#0f2130;transform:rotate(${q.rot}deg);box-shadow:0 12px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:16px;min-height:240px;min-width:0;transition:transform .35s cubic-bezier(.2,.7,.3,1)`} style-hover="transform:rotate(0deg) translateY(-4px)">
-              ${q.top && html`<span style="align-self:flex-start;padding:4px 10px;border-radius:999px;background:#0f2130;color:#f3efe6;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase">N°1 du mur</span>`}
-              <blockquote style="margin:0;font-size:22px;font-weight:500;line-height:1.3;text-wrap:pretty">«${NB}${q.text}${NB}»</blockquote>
-              <figcaption style="margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-                <div style="font-size:14px;line-height:1.4;min-width:0"><strong style="display:block;font-size:16px;font-weight:700">${q.author}</strong><span style=${'color:' + q.sub}>${q.moment}</span></div>
-                <button onClick=${q.like} aria-pressed=${q.liked} style=${`flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid #0f2130;background:${q.likeBg};color:${q.likeFg};font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap`}>Culte · ${q.likes}</button>
-              </figcaption>
-            </figure>`)}
-          </div>`}
+            ${v && html`<button onClick=${() => this.setFiche({ [timeKey]: '' })} aria-label=${'Effacer l’' + aria.charAt(0).toLowerCase() + aria.slice(1)} style=${S.icoBtn}>×</button>`}
+          </span>
+        </div>`;
+      };
+      return html`<${React.Fragment}>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <span style=${S.label}>Tu viens${NB}?</span>
+          <div role="radiogroup" aria-label="Tu viens" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+            ${App.STATUS.map(([val, label]) => { const on = f.status === val; return html`<button key=${val} role="radio" aria-checked=${on} onClick=${() => this.setFiche({ status: val })} style=${'min-height:46px;border-radius:14px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (on ? '#ffffff' : 'var(--ink2)')}>${label}</button>`; })}
+          </div>
         </div>
-      </section>`;
+        ${f.status !== 'absent' && html`<${React.Fragment}>
+          ${move('arriveDay', 'arriveTime', 'J’arrive', 'Heure d’arrivée', 'a')}
+          ${move('leaveDay', 'leaveTime', 'Je repars', 'Heure de départ', 'l')}
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style=${S.label}>Je ramène</span>
+            <div role="group" aria-label="Je ramène" style="display:flex;flex-wrap:wrap;gap:8px">
+              ${App.TAGS.map((tag) => { const on = f.tags.includes(tag); return html`<button key=${tag} aria-pressed=${on} onClick=${() => this.setFiche({ tags: on ? f.tags.filter((x) => x !== tag) : f.tags.concat(tag) })} style=${S.chip(on)}>${tag}</button>`; })}
+            </div>
+          </div>
+        <//>`}
+      <//>`;
     }
 
-    renderCarte(v) {
-      const st = v.st, C = App, sel = v.sel, sd = st.sDraft;
-      return html`<section id="carte" style=${S.section}>
-        <div style="max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:40px">
-          <div style=${S.head}>
-            ${Eyebrow('06', 'La carte')}
-            <h2 style=${S.h2}>Les bons spots de décembre</h2>
-            <p style=${S.lead}>Quelques classiques pour démarrer, et surtout les vôtres${NB}: chacun peut ajouter ses adresses. Les temps sont estimés depuis l’Airbnb.</p>
-          </div>
+    // ---------------------------------------------------------------- données du fil
+    feedItems() {
+      const st = this.state, me = st.me;
+      const items = [];
+      st.photos.forEach((p) => items.push({ kind: 'photo', item: p, at: p.at || 0, by: p.by }));
+      st.quotes.forEach((q) => items.push({ kind: 'quote', item: q, at: q.at || 0, by: q.by || q.author }));
+      st.ideas.filter((i) => i.by).forEach((i) => items.push({ kind: 'idea', item: i, at: i.at || 0, by: i.by }));
+      const lastExp = st.expenses.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+      if (lastExp) items.push({ kind: 'expense', item: lastExp, at: lastExp.at || 0, by: lastExp.payer });
+      const q = st.search.trim().toLowerCase();
+      const filtered = items.filter((it) => {
+        if (st.tab === 'photos' && it.kind !== 'photo') return false;
+        if (st.tab === 'punchlines' && it.kind !== 'quote') return false;
+        if (st.tab === 'programme' && it.kind !== 'idea' && it.kind !== 'expense') return false;
+        if (!q) return true;
+        const x = it.item;
+        return [x.caption, x.text, x.label, x.by, x.author, x.place, x.moment, x.payer].filter(Boolean).join(' ').toLowerCase().includes(q);
+      });
+      const score = (it) => (it.item.likes || it.item.votes || []).length;
+      filtered.sort((a, b) => st.sort === 'cultes' ? (score(b) - score(a)) || (b.at - a.at) : (b.at - a.at));
+      return { items: filtered, all: items, me };
+    }
 
-          <div role="group" aria-label="Filtrer par catégorie" style="display:flex;flex-wrap:wrap;gap:8px">
-            ${v.catChips.map((c) => html`<button key=${c.key} onClick=${c.select} aria-pressed=${c.on} style=${S.chipBtn(c) + ';display:inline-flex;align-items:center;gap:8px'}>${c.label}<span style="font-weight:500;opacity:.8">${c.count}</span></button>`)}
-          </div>
+    // ---------------------------------------------------------------- accueil
+    renderAccueil(t, phase) {
+      const st = this.state, me = st.me, meP = this.meP(), meAv = this.av(meP, me);
+      const { start } = this.dates();
+      const left = Math.max(0, start - st.now);
+      const cd = { d: Math.floor(left / 864e5), h: String(Math.floor(left / 36e5) % 24).padStart(2, '0'), m: String(Math.floor(left / 6e4) % 60).padStart(2, '0') };
+      const live = phase === 'live';
+      const people = st.people, coming = people.filter((p) => p.status === 'confirmé');
+      const { items, all } = this.feedItems();
+      const day24 = st.now - 864e5;
+      const fresh = new Set(all.filter((x) => x.at > day24).map((x) => x.by));
+      const activity = all.filter((x) => x.at > 1e12 && x.by !== me);
+      const unread = activity.some((x) => x.at > st.lastSeen);
+      const quotesByLikes = st.quotes.slice().sort((a, b) => (b.likes || []).length - (a.likes || []).length);
+      const topQuote = quotesByLikes.length && (quotesByLikes[0].likes || []).length ? quotesByLikes[0].id : null;
+      const days = this.dayList();
+      const slotsAll = [];
+      days.forEach((d, i) => this.slotKeys(i, days.length).forEach((k) => { const id = d.key + '-' + k, pr = st.proposals[id]; if (pr) slotsAll.push({ id, day: d, k, title: pr.title }); }));
+      const highlightBg = ['#3f51e6', '#2563eb', '#d42a6a'];
+      const highlights = slotsAll.slice(0, 6);
+      const flakes = Array.from({ length: 12 }, (_, i) => ({ x: (i * 67 + 13) % 380, s: 3 + (i % 4), o: 0.45 + ((i * 7) % 5) / 10, dur: 5200 + ((i * 937) % 4000), dx: ((i * 29) % 41) - 20 }));
+      const greet = phase === 'live' ? 'C’est le week-end, ' + (me || 'la bande') + NB + '!' : phase === 'fini' ? 'Ça y est, ' + (me || 'la bande') + '.' : 'Salut ' + (me || 'toi') + NB + '!';
+      const greetSub = phase === 'live' ? 'Le QG est ouvert. Poste tout, on trie après.' : phase === 'fini' ? 'Le week-end est fini. Les souvenirs restent ici.' : 'Plus que ' + (cd.d + 1) + ' jours avant la première raclette.';
+      const nowKey = this.dayKey(new Date(st.now));
+      const liveIdx = Math.max(0, days.findIndex((d) => d.key === nowKey));
+      const nextLive = slotsAll.find((s) => s.day.key >= (days[liveIdx] || days[0]).key) || null;
+      const totalLikes = st.photos.concat(st.quotes).reduce((a, x) => a + (x.likes || []).length, 0);
+      const totalSpent = st.expenses.reduce((a, e) => a + (e.amount || 0), 0);
+      const like = (kind, x) => {
+        const liked = (x.likes || []).includes(me), n = (x.likes || []).length;
+        return html`<button onClick=${() => this.toggleIn(kind, x.id, 'likes')} aria-pressed=${liked} style=${'display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;flex:none;background:' + (liked ? '#d42a6a' : 'var(--card)') + ';color:' + (liked ? '#ffffff' : 'var(--acctext)')}>${Flame(liked)}Culte · ${n}</button>`;
+      };
+      const likers = (x) => { const l = (x.likes || []), others = l.filter((n) => n !== me); if (l.includes(me)) return others.length ? 'Toi et ' + others.length + ' autre' + (others.length > 1 ? 's' : '') : 'Toi'; if (!others.length) return 'Sois le premier'; return others.slice(0, 2).join(', ') + (others.length > 2 ? ' et ' + (others.length - 2) + ' autres' : ''); };
+      const names = people.filter((p) => p.status !== 'absent').map((p) => p.name);
+      const loading = this.store.remote && !st.synced && !st.syncFailed;
 
-          <div style=${`display:grid;grid-template-columns:${st.wide ? 'minmax(0,1.6fr) minmax(0,1fr)' : 'minmax(0,1fr)'};gap:16px;align-items:start`}>
-            <div style="position:relative;isolation:isolate;z-index:0;border-radius:28px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)">
-              <div ref=${this.mapRef} role="application" aria-label="Carte des spots autour du lac d’Annecy" style="height:clamp(380px,62vh,620px);width:100%;background:var(--bg2)"></div>
-              ${st.placing && html`<div style="position:absolute;left:12px;right:72px;top:12px;z-index:1001;padding:12px 16px;border-radius:16px;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:15px;line-height:1.35;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)">
-                <span>Tape sur la carte pour placer «${NB}${sd.name}${NB}»</span>
-                <button onClick=${() => this.setState({ placing: false, sBusy: false })} style="flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--on-acc);background:transparent;color:var(--on-acc);font-weight:600;font-size:14px;cursor:pointer">Annuler</button>
-              </div>`}
-            </div>
-            <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-              <div style="padding:24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:12px">
-                <span style="font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--acc-text)">${sel.id === 'home' ? 'Le QG' : C.CATS[sel.cat]}</span>
-                <h3 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:44px;line-height:.9;text-transform:uppercase;text-wrap:balance">${sel.name}</h3>
-                <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2);text-wrap:pretty">${sel.desc}</p>
-                <div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px"><span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:32px;line-height:1;color:var(--acc-text)">${this.travel(sel)}</span><span style="font-size:14px;color:var(--ink2)">${sel.id === 'home' ? 'tous les trajets partent d’ici' : 'depuis l’Airbnb'}</span></div>
-                ${!!sel.by && html`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:8px;border-top:1px solid var(--line)">
-                  <span style="font-size:14px;color:var(--ink2)">Ajouté par ${sel.by}</span>
-                  <button onClick=${() => this.removeSpot(sel.id)} style="min-height:44px;padding:0;border:0;background:none;color:var(--ink2);font-size:14px;text-decoration:underline;text-underline-offset:4px;cursor:pointer">Retirer</button>
-                </div>`}
+      const feed = items.map((it) => {
+        const x = it.item;
+        if (it.kind === 'photo') return html`<article key=${x.id} className="qg-item" style=${S.card + ';padding:14px;display:flex;flex-direction:column;gap:12px'}>
+          <div style="display:flex;align-items:center;gap:10px">${Av(this.av(this.pName(x.by), x.by), 40, 16)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:700;font-size:15px">${x.by || 'Quelqu’un'}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}${x.place ? ' · ' + x.place : ''}</span></span>
+            <button onClick=${() => this.openSheet('actions', { kind: 'photo', id: x.id })} aria-label=${'Options de la photo de ' + (x.by || 'quelqu’un')} style=${S.icoBtn}>${Dots()}</button></div>
+          <button onClick=${() => this.setState({ lightbox: x.src, lightboxOut: false })} aria-label=${'Voir la photo de ' + (x.by || 'quelqu’un') + ' en grand'} style="padding:0;border:0;background:transparent;cursor:zoom-in"><img src=${x.src} alt=${'Photo postée par ' + (x.by || 'quelqu’un') + (x.place ? ', ' + x.place : '')} loading="lazy" decoding="async" onLoad=${(e) => { e.currentTarget.style.opacity = '1'; }} onError=${(e) => { e.currentTarget.style.opacity = '1'; }} style="display:block;width:100%;height:240px;object-fit:cover;border-radius:20px;background:var(--bg2);opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)" /></button>
+          ${x.caption && html`<p style="margin:0;font-size:15px;line-height:1.45">${x.caption}</p>`}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${like('photos', x)}<span style="font-size:13px;color:var(--ink2);text-align:right">${likers(x)}</span></div>
+        </article>`;
+        if (it.kind === 'quote') return html`<article key=${x.id} className="qg-item" style="padding:20px;border-radius:26px;background:var(--accsoft);display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px">
+            ${x.id === topQuote ? html`<span style="padding:6px 12px;border-radius:999px;background:var(--pri);color:#ffffff;font-size:12px;font-weight:700">N°1 du mur</span>` : html`<span style="font-size:12px;font-weight:700;color:var(--acctext)">Dinguerie</span>`}
+            <button onClick=${() => this.openSheet('actions', { kind: 'quote', id: x.id })} aria-label=${'Options de la dinguerie de ' + x.author} style=${S.icoBtn + ';margin:-10px -10px -10px 0;color:var(--acctext)'}>${Dots()}</button>
+          </div>
+          <blockquote style="margin:0;font-size:23px;font-weight:800;line-height:1.25;letter-spacing:-0.01em;color:var(--ink);overflow-wrap:anywhere">«${NB}${x.text}${NB}»</blockquote>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="display:flex;flex-direction:column;line-height:1.3;min-width:0"><span style="font-weight:700;font-size:15px">${x.author}</span><span style="font-size:12px;color:var(--acctext)">${x.moment}</span></span>${like('quotes', x)}</div>
+        </article>`;
+        if (it.kind === 'idea') {
+          const voted = (x.votes || []).includes(me);
+          return html`<article key=${x.id} className="qg-item" style=${S.card + ';padding:18px;display:flex;flex-direction:column;gap:14px'}>
+            <div style="display:flex;align-items:flex-start;gap:12px"><span aria-hidden="true" style=${S.tile('var(--prisoft)', 'var(--pritext)')}>${Ico(I.bulb, 24)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:13px;color:var(--ink2)"><strong style="color:var(--ink)">${x.by}</strong> propose une idée</span><span style="font-size:17px;font-weight:700;line-height:1.25">${x.text}</span><span style="font-size:13px;font-weight:500;color:var(--ink2)">${x.day ? this.dayLabel(x.day) + ' · ' + (App.SLOTS[x.moment] ? App.SLOTS[x.moment][1] : '') : this.ago(x.at)}</span></span></div>
+            <button onClick=${() => this.toggleIn('ideas', x.id, 'votes')} aria-pressed=${voted} style=${'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (voted ? 'var(--pri)' : 'var(--prisoft)') + ';color:' + (voted ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 18, 2.4)}${voted ? 'Tu es chaud' : 'Je suis chaud'} · ${(x.votes || []).length}</button>
+          </article>`;
+        }
+        const forList = x.for || names, mine = forList.includes(me);
+        return html`<button key=${x.id} className="qg-item" onClick=${() => this.go('tricount')} style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:22px;border:0;background:var(--bg2);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
+          <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--acc)')}>${Ico(I.euro, 24)}</span>
+          <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:14px;font-weight:700">${(x.payer === me ? 'Tu as ajouté' : x.payer + ' a ajouté') + ' « ' + x.label + ' »'}</span><span style="font-size:13px;color:var(--ink2)">${this.eur(x.amount)} pour ${forList.length === names.length ? 'toute la bande' : forList.length + ' personnes'}</span></span>
+          <span style="flex:none;text-align:right;font-size:13px;font-weight:700;line-height:1.3;color:var(--pritext)">Ta part<br />${mine ? this.eur(x.amount / (forList.length || 1)) : '0,00 €'}</span>
+        </button>`;
+      });
+
+      return html`<${React.Fragment}>
+        <div style="position:relative;overflow:hidden;padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink)">
+          ${live && flakes.map((f, i) => html`<span key=${i} aria-hidden="true" data-flake="1" data-fall="300" data-dur=${f.dur} data-dx=${f.dx} style=${`position:absolute;left:${f.x}px;top:-10px;width:${f.s}px;height:${f.s}px;border-radius:50%;background:#ffffff;opacity:${f.o}`}></span>`)}
+          <div style="position:relative;display:flex;flex-direction:column;gap:22px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style=${S.tile(t.tileBg, t.tileFg, 40) + ';border-radius:14px'}>${Ico(I.snow, 22)}</span><span style="display:flex;flex-direction:column;line-height:1.2"><span style="font-weight:800;font-size:15px">QG Annecy</span><span style="font-size:12px;font-weight:600;color:var(--heroink2)">${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Terminé' : '11 → 14 déc.'}</span></span></div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <button onClick=${() => { const n = Date.now(); this.save('lastSeen', n); this.setState({ lastSeen: n }); this.openSheet('notifs', null); }} aria-label=${unread ? 'Activité, nouveautés' : 'Activité'} style="position:relative;width:44px;height:44px;border-radius:50%;border:0;background:var(--herosoft);color:var(--heroink);display:grid;place-items:center;cursor:pointer">${Ico(I.bell, 22)}${unread && html`<span style="position:absolute;top:10px;right:11px;width:9px;height:9px;border-radius:50%;background:#ff4f8b;border:2px solid #ffffff"></span>`}</button>
+                <button onClick=${() => this.go('moi')} aria-label="Mon profil" style="width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer">${Av(meAv, 44, 17)}</button>
               </div>
-
-              ${!st.sOpen && html`<button onClick=${() => this.setState({ sOpen: true })} style=${S.btn} style-active="transform:scale(.98)">Ajouter une adresse</button>`}
-              ${st.sOpen && html`<div style="padding:24px;border-radius:24px;border:1.5px solid var(--line2);display:flex;flex-direction:column;gap:16px">
-                <h3 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:32px;line-height:.9;text-transform:uppercase">Ton adresse</h3>
-                <label style=${S.label}>Nom du lieu
-                  <input id="s-name" value=${sd.name} onChange=${(e) => this.setState({ sDraft: { ...sd, name: e.target.value } })} placeholder="Ex. : le bar à vin de la rue Royale" style=${S.input} />
-                </label>
-                <div style="display:flex;flex-direction:column;gap:8px">
-                  <span style="font-size:14px;font-weight:600;color:var(--ink2)">Catégorie</span>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px">
-                    ${Object.keys(C.CATS).map((k) => { const on = sd.cat === k, c = v.chip(on); return html`<button key=${k} onClick=${() => this.setState({ sDraft: { ...sd, cat: k } })} aria-pressed=${on} style=${S.chipBtn(c, 14)}>${C.CATS[k]}</button>`; })}
-                  </div>
-                </div>
-                <label style=${S.label}>Un mot dessus
-                  <input id="s-desc" value=${sd.desc} onChange=${(e) => this.setState({ sDraft: { ...sd, desc: e.target.value } })} placeholder="Pourquoi on doit absolument y aller" style=${S.input} />
-                </label>
-                <label style=${S.label}>Adresse (facultatif)
-                  <input id="s-addr" value=${sd.addr} onChange=${(e) => this.setState({ sDraft: { ...sd, addr: e.target.value } })} placeholder="Ex. : 5 rue Royale, Annecy" style=${S.input} />
-                </label>
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
-                  <button onClick=${() => { if (!st.sBusy && !st.placing) this.submitSpot(); }} style=${S.btn}>${st.sBusy ? 'Recherche…' : st.placing ? 'En attente du point…' : 'Ajouter à la carte'}</button>
-                  <button onClick=${() => this.setState({ sOpen: false, placing: false, sBusy: false, sDraft: C.EMPTY_SPOT })} style=${S.ghost}>Annuler</button>
-                </div>
-              </div>`}
-
-              <div style="display:flex;flex-direction:column;gap:4px">
-                ${v.spotRows.map((s) => html`<button key=${s.id} onClick=${s.select} aria-pressed=${s.on} style=${`display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:10px 16px;border:0;border-radius:16px;background:${s.bg};color:var(--ink);text-align:left;cursor:pointer`} style-hover="background:var(--bg2)">
-                  <span style="min-width:0"><span style="display:block;font-weight:600;font-size:16px;line-height:1.3">${s.name}</span><span style="display:block;font-size:13px;line-height:1.3;color:var(--ink2)">${s.cat}</span></span>
-                  <span style="font-size:14px;color:var(--ink2);text-align:right">${s.time}</span>
-                </button>`)}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>${greet}</h1><p style=${S.sub}>${greetSub}</p></div>
+            <div style="display:flex;gap:10px">
+              <label style="flex:1;display:flex;align-items:center;gap:10px;min-height:50px;padding:0 16px;border-radius:16px;background:var(--herosoft);color:var(--heroink2);cursor:text">${Ico(I.search, 20)}<input type="search" value=${st.search} onInput=${(e) => this.setState({ search: e.target.value })} placeholder="Une photo, une phrase culte…" aria-label="Chercher dans le fil" style="flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:15px;color:var(--heroink);outline:none" /></label>
+              <button onClick=${() => { const n = st.sort === 'recent' ? 'cultes' : 'recent'; this.setState({ sort: n }); this.flash(n === 'cultes' ? 'Fil trié par cultes.' : 'Fil trié du plus récent au plus ancien.'); }} aria-label=${st.sort === 'recent' ? 'Trier par cultes' : 'Trier par date'} style=${'width:50px;height:50px;flex:none;border-radius:16px;border:0;display:grid;place-items:center;cursor:pointer;background:' + (st.sort === 'cultes' ? 'var(--pri)' : 'var(--herosoft)') + ';color:' + (st.sort === 'cultes' ? '#ffffff' : 'var(--heroink)')}>${Ico(I.sliders, 22)}</button>
+            </div>
+          </div>
+        </div>
+        <div style="min-height:70vh;padding:var(--sheetpad) 0 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0;transition:border-radius .6s">
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>La bande</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${coming.length} confirmés sur ${people.length}</span></div>
+            <div role="list" style="display:flex;gap:14px;overflow-x:auto;padding:4px 20px;scrollbar-width:none">
+              <div role="listitem" style="flex:none;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px">
+                <button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB) })} aria-label="Publier quelque chose" style="position:relative;width:64px;height:64px;padding:0;border-radius:50%;border:2px dashed var(--ink3);background:transparent;display:grid;place-items:center;cursor:pointer;box-sizing:border-box">${Av(meAv, 52, 20)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--pri);color:#ffffff;border:2px solid var(--bg);display:grid;place-items:center">${Ico(I.plus, 12, 3)}</span></button>
+                <span style="font-size:12px;font-weight:600">Toi</span>
               </div>
+              ${people.filter((p) => p.name !== me).map((p) => html`<div key=${p.id} role="listitem" style="flex:none;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px">
+                <button onClick=${() => this.openSheet('person', { kind: 'person', id: p.id })} aria-label=${'Voir la fiche de ' + p.name} style=${'position:relative;width:64px;height:64px;border-radius:50%;padding:3px;border:0;box-sizing:border-box;cursor:pointer;background:' + (fresh.has(p.name) ? 'linear-gradient(135deg,#3f51e6,#ff4f8b)' : 'var(--line)')}>
+                  ${Av(this.av(p), 58, 20, 'width:100%;height:100%;border:3px solid var(--bg);box-sizing:border-box')}
+                  <span style=${'position:absolute;right:0;bottom:2px;width:14px;height:14px;border-radius:50%;border:2.5px solid var(--bg);background:' + (p.status === 'confirmé' ? '#3f51e6' : p.status === 'à confirmer' ? '#ff4f8b' : '#c3c9dd')}></span>
+                </button>
+                <span style="font-size:12px;font-weight:600;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
+              </div>`)}
             </div>
           </div>
-        </div>
-      </section>`;
-    }
-
-    renderPlaylist(v) {
-      const st = v.st, me = v.me;
-      const showForm = !st.playlistUrl || st.plEditing;
-      const hasEmbed = !!(st.playlistUrl && v.em) && !st.plEditing;
-      const noEmbed = !!st.playlistUrl && !v.em && !st.plEditing;
-      const openLabel = v.pf ? 'Ouvrir dans ' + v.pf : 'Ouvrir la playlist';
-      const openLink = html`<a href=${st.playlistUrl || '#'} target="_blank" rel="noopener" style="display:inline-flex;align-items:center;min-height:48px;padding:0 20px;border-radius:999px;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:15px;text-decoration:none">${openLabel} ↗</a>`;
-      const editBtn = html`<button onClick=${() => this.setState({ plEditing: true, plDraft: st.playlistUrl })} style=${S.link}>Changer le lien</button>`;
-      const tracks = [...st.tracks].sort((x, y) => y.votes.length - x.votes.length || (x.at || 0) - (y.at || 0));
-      return html`<section id="playlist" style=${S.section}>
-        <div style=${S.wrap}>
-          <div style=${S.head}>
-            ${Eyebrow('07', 'La playlist')}
-            <h2 style=${S.h2}>Le son du QG</h2>
-            <p style=${S.lead}>Une playlist commune pour la route, l’apéro et la soirée. Colle le lien, propose tes sons, vote pour les bangers.</p>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:48px 32px;align-items:start">
-            <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-              ${hasEmbed && html`<div style="display:flex;flex-direction:column;gap:12px">
-                <iframe key=${v.em.src} src=${v.em.src} title=${'Playlist ' + v.em.name} width="100%" height=${v.em.h} loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" style="border:0;border-radius:20px;display:block;background:var(--bg2)"></iframe>
-                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px">${openLink}${editBtn}</div>
-              </div>`}
-              ${noEmbed && html`<div style="padding:32px 24px;border-radius:24px;background:var(--bg2);display:flex;flex-direction:column;gap:16px">
-                <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:40px;line-height:.9;text-transform:uppercase">La playlist est prête</span>
-                <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Pas d’aperçu pour ce lien, mais il marche très bien en vrai.</p>
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px">${openLink}${editBtn}</div>
-              </div>`}
-              ${showForm && html`<div style="padding:24px;border-radius:24px;border:1.5px dashed var(--line2);display:flex;flex-direction:column;gap:16px">
-                <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:40px;line-height:.9;text-transform:uppercase">Colle le lien de la playlist</span>
-                <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Spotify, Deezer, Apple Music ou YouTube. Crée-la en mode collaboratif pour que tout le monde puisse ajouter ses sons directement.</p>
-                <input id="pl-draft" value=${st.plDraft} onChange=${(e) => this.setState({ plDraft: e.target.value })} inputMode="url" placeholder="https://open.spotify.com/playlist/…" aria-label="Lien de la playlist" style=${S.input} />
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
-                  <button onClick=${() => this.savePlaylist()} style=${S.btn}>Enregistrer</button>
-                  ${!!st.playlistUrl && st.plEditing && html`<button onClick=${() => this.setState({ plEditing: false, plDraft: '' })} style=${S.ghost}>Annuler</button>`}
-                </div>
-              </div>`}
-            </div>
-            <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-              <h3 style=${S.h3}>Les propositions</h3>
-              <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Pas encore sur la playlist${NB}? Propose ici. Les plus votés y entrent, les autres restent entre nous.</p>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px">
-                <input id="t-title" value=${st.tTitle} onChange=${(e) => this.setState({ tTitle: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') this.addTrack(); }} placeholder="Titre" aria-label="Titre du morceau" style=${S.input} />
-                <input id="t-artist" value=${st.tArtist} onChange=${(e) => this.setState({ tArtist: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') this.addTrack(); }} placeholder="Artiste" aria-label="Artiste" style=${S.input} />
+          <div style="padding:24px 20px 0">
+            ${phase === 'avant' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#3f51e6;color:#ffffff;display:flex;flex-direction:column;gap:14px;box-shadow:0 16px 32px rgba(63,81,230,.28)">
+              <span aria-hidden="true" style="position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
+              <svg aria-hidden="true" width="150" height="70" viewBox="0 0 150 70" style="position:absolute;right:0;bottom:0;opacity:.22"><path d="M0 70 42 18l22 26 26-38 60 64z" fill="#ffffff" /></svg>
+              <span style="position:relative;font-size:14px;font-weight:600">Le QG ouvre dans</span>
+              <div style="position:relative;display:flex;align-items:baseline;gap:14px;font-variant-numeric:tabular-nums">
+                <span><span style="font-size:40px;font-weight:800;letter-spacing:-0.03em">${cd.d}</span><span style="font-size:15px;font-weight:600"> j</span></span>
+                <span><span style="font-size:40px;font-weight:800;letter-spacing:-0.03em">${cd.h}</span><span style="font-size:15px;font-weight:600"> h</span></span>
+                <span><span style="font-size:40px;font-weight:800;letter-spacing:-0.03em">${cd.m}</span><span style="font-size:15px;font-weight:600"> min</span></span>
               </div>
-              <button onClick=${() => this.addTrack()} style=${S.btn + ';align-self:flex-start'} style-active="transform:scale(.98)">Proposer ce son</button>
-              ${tracks.length > 0 && html`<div style="display:flex;flex-direction:column">
-                ${tracks.map((t, i) => { const voted = !!me && t.votes.includes(me), c = v.chip(voted); return html`<div key=${t.id} style="display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)">
-                  <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:28px;line-height:1;color:var(--acc-text);font-variant-numeric:tabular-nums">${v.pad(i + 1)}</span>
-                  <div style="min-width:0"><div style="font-weight:600;font-size:17px;line-height:1.3;overflow-wrap:anywhere">${t.title}</div><div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px;line-height:1.4;color:var(--ink2)"><span>${(t.artist ? t.artist + ' · ' : '') + 'proposé par ' + t.by}</span>${t.by === me && html`<button onClick=${() => this.removeTrack(t.id)} style="min-height:32px;padding:0;border:0;background:none;color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer">Retirer</button>`}</div></div>
-                  <button onClick=${() => this.toggleTrackVote(t.id)} aria-pressed=${voted} style=${S.chipBtn(c, 14) + ';white-space:nowrap'}>Banger · ${t.votes.length}</button>
-                </div>`; })}
-              </div>`}
-              ${tracks.length === 0 && html`<p style="margin:0;padding:24px;border-radius:20px;border:1.5px dashed var(--line2);font-size:16px;line-height:1.5;color:var(--ink2)">Aucun son proposé pour l’instant. Le premier qui met du Jul assume.</p>`}
+              <p style="position:relative;margin:0;font-size:13px;font-weight:500;color:#eef0ff">Ven. 11 déc. · 16 h · ${this.infoRow().address.split(',')[0]}</p>
+            </div>`}
+            ${phase === 'live' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:linear-gradient(135deg,#d42a6a,#9c1b50);color:#ffffff;display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 32px rgba(212,42,106,.3)">
+              <span aria-hidden="true" style="position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
+              <span style="position:relative;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase"><span style="position:relative;width:10px;height:10px"><span data-pulse="1" style="position:absolute;inset:0;border-radius:50%;background:#ffffff"></span><span style="position:absolute;inset:0;border-radius:50%;background:#ffffff"></span></span>En direct · Jour ${liveIdx + 1}</span>
+              <span style="position:relative;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em">${nextLive ? 'Prochain' + NB + ': ' + nextLive.title : 'Rien de calé. Proposez un truc' + NB + '!'}</span>
+              <span style="position:relative;font-size:13px;font-weight:600;color:#ffe3ee">${coming.length} potes au QG · ${this.infoRow().address.split(',')[0]}</span>
+            </div>`}
+            ${phase === 'fini' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#151a3b;color:#ffffff;display:flex;flex-direction:column;gap:14px">
+              <span style="font-size:14px;font-weight:600;color:#c9cff2">Le week-end en chiffres</span>
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+                ${[[st.photos.length, st.photos.length > 1 ? 'photos' : 'photo'], [st.quotes.length, st.quotes.length > 1 ? 'dingueries' : 'dinguerie'], [totalLikes, totalLikes > 1 ? 'cultes' : 'culte'], [this.eur(totalSpent), 'dépensés']].map(([v, l]) => html`<span key=${l} style="padding:12px;border-radius:16px;background:rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px"><span style="font-size:24px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:#c9cff2">${l}</span></span>`)}
+              </div>
+            </div>`}
+          </div>
+          <div role="tablist" aria-label="Filtrer le fil" style="display:flex;gap:8px;overflow-x:auto;padding:20px 20px 0;scrollbar-width:none">
+            ${[['tout', 'Tout'], ['photos', 'Photos'], ['punchlines', 'Dingueries'], ['programme', 'Idées et dépenses']].map(([key, label]) => { const on = st.tab === key; return html`<button key=${key} role="tab" aria-selected=${on} onClick=${() => this.setState({ tab: key })} style=${'flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:12px;border:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'var(--bg2)') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 6px 18px var(--shadow)' : 'none')}><span aria-hidden="true" style=${'width:6px;height:6px;border-radius:50%;background:' + (on ? 'var(--acc)' : 'transparent')}></span>${label}</button>`; })}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px;padding-top:24px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>Temps forts</h2><button onClick=${() => this.go('programme')} style="min-height:36px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:600;cursor:pointer">Tout le programme</button></div>
+            <div style="display:flex;gap:12px;overflow-x:auto;padding:0 20px 12px;scrollbar-width:none">
+              ${loading ? [0, 1, 2].map((i) => html`<span key=${'hk' + i} aria-hidden="true" className="qg-skeleton" style="flex:none;width:156px;height:176px;border-radius:24px"></span>`) : highlights.length ? highlights.map((h, i) => html`<button key=${h.id} onClick=${() => this.go('programme', { day: h.day.key })} style=${'position:relative;overflow:hidden;flex:none;width:156px;height:176px;box-sizing:border-box;padding:16px;border-radius:24px;border:0;color:#ffffff;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;background:' + highlightBg[i % 3]}>
+                <span aria-hidden="true" style="position:absolute;right:-30px;top:-30px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.12)"></span>
+                <span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:14px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I[App.SLOTS[h.k][2]], 22)}</span>
+                <span style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${h.title}</span><span style="font-size:13px;font-weight:500;color:#f2f3ff">${this.dayShort(h.day.date) + ' ' + this.fd(h.day.date, { day: 'numeric' }) + ' · ' + this.fmtTime(App.SLOTS[h.k][0])}</span></span>
+              </button>`) : html`<button onClick=${() => this.go('programme')} style="flex:1;min-height:120px;border-radius:24px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Aucun créneau rempli. Propose le premier${NB}!</button>`}
             </div>
           </div>
+          <div style="display:flex;flex-direction:column;gap:12px;padding:12px 20px 0">
+            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Le fil</h2><span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--accsoft);color:var(--acctext);font-size:12px;font-weight:700"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:var(--acc)"></span>${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Souvenirs' : 'Partagé avec la bande'}</span></div>
+            ${loading ? [0, 1].map((i) => html`<div key=${'sk' + i} aria-hidden="true" style=${S.card + ';padding:14px;display:flex;flex-direction:column;gap:12px'}><div style="display:flex;align-items:center;gap:10px"><span className="qg-skeleton" style="width:40px;height:40px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:6px"><span className="qg-skeleton" style="width:40%;height:12px;border-radius:6px"></span><span className="qg-skeleton" style="width:60%;height:10px;border-radius:5px"></span></span></div><span className="qg-skeleton" style="height:240px;border-radius:20px"></span></div>`) : feed}
+            ${!loading && !feed.length && html`<p style="margin:0;padding:28px 20px;border-radius:22px;border:1.5px dashed var(--ink3);text-align:center;font-size:15px;line-height:1.45;color:var(--ink2)">${st.search.trim() ? 'Rien ne correspond à « ' + st.search.trim() + ' ».' : 'Rien ici pour l’instant. C’est que personne n’a encore fait de bêtise.'}</p>`}
+          </div>
         </div>
-      </section>`;
+      <//>`;
     }
 
-    renderFooter(v) {
-      const st = v.st;
-      const credits = [['La locale de l’étape', 'Elodie'], ['Orga en chef, depuis Nancy', 'Romain'], ['Délégation niçoise', 'Margaud'], ['Délégation niçoise, bis', 'Bastien'], ['Délégation niçoise, ter', 'Karla'], ['Aka Fafa, de Versailles', 'Fabrice'], ['Venu de Rennes, sous la pluie', 'Clement'], ['Envoyée spéciale de Saint-Étienne', 'Alice'], ['Peut-être, depuis Chaumont', 'Axel'], ['Absent excusé', 'Manu']];
-      const syncText = this.store.remote
-        ? (st.synced ? 'Données partagées en direct avec toute la bande.' : 'Connexion à la base en cours…')
-        : 'Mode local : rien n’est partagé tant que Supabase n’est pas branché.';
-      return html`<footer id="fin" style="margin-top:clamp(96px,14vw,160px);padding:clamp(80px,12vw,144px) clamp(16px,5vw,64px) 144px;border-radius:32px 32px 0 0;background:#08131c;color:#f3efe6">
-        <div style="max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:64px">
-          <h2 style="margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(56px,13vw,180px);line-height:.84;text-transform:uppercase;text-wrap:balance">À l’année prochaine.<br /><span style="color:#b7c1c7">Si on se parle encore.</span></h2>
-          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px">
-            <span style="font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:clamp(96px,20vw,220px);line-height:.8;color:#f2874a;font-variant-numeric:tabular-nums">${v.footerBig}</span>
-            <p style="margin:0;max-width:28ch;font-size:18px;line-height:1.45;color:#c9d1d6;padding-bottom:8px">${v.footerSub}</p>
+    // ---------------------------------------------------------------- programme
+    renderProgramme(t) {
+      const st = this.state, me = st.me, days = this.dayList();
+      const todayKey = this.dayKey(new Date(st.now));
+      const dayKey = st.day && days.some((d) => d.key === st.day) ? st.day : (days.some((d) => d.key === todayKey) ? todayKey : days[Math.min(1, days.length - 1)].key);
+      const di = days.findIndex((d) => d.key === dayKey), day = days[di];
+      const active = st.people.filter((p) => p.status !== 'absent');
+      const arr = active.filter((p) => p.arriveDay === dayKey), lea = active.filter((p) => p.leaveDay === dayKey);
+      const mid = days.slice(0, di).filter((_, i) => i > 0).length;
+      const keys = this.slotKeys(di, days.length);
+      const pos = days.length === 1 ? 'mid' : di === 0 ? 'first' : di === days.length - 1 ? 'last' : 'mid';
+      const ideas = st.ideas.slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length || (a.at || 0) - (b.at || 0));
+      const group = (label, list, field) => list.length ? html`<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:700;color:var(--ink2)">${label}</span><div style="display:flex;flex-wrap:wrap;gap:6px">${list.map((p) => html`<span key=${p.id} style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border-radius:999px;background:var(--bg2);font-size:13px;font-weight:600">${Av(this.av(p), 24, 11)}${p.name}${p[field] ? ', ' + this.fmtTime(p[field]) : ''}</span>`)}</div></div>` : null;
+      return html`<${React.Fragment}>
+        <div style="padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Le programme</h1><p style=${S.sub}>Rien n’est calé, et c’est voulu.</p></div>
+          <span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.cal, 24)}</span>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:24px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div role="tablist" aria-label="Jour" style=${'display:grid;grid-template-columns:repeat(' + days.length + ',minmax(0,1fr));gap:6px;padding:8px;border-radius:26px;background:#3f51e6;box-shadow:0 16px 32px rgba(63,81,230,.25)'}>
+            ${days.map((d) => { const on = d.key === dayKey; return html`<button key=${d.key} role="tab" aria-selected=${on} onClick=${() => this.setState({ day: d.key })} style=${'min-height:84px;border-radius:20px;border:0;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;background:' + (on ? '#ffffff' : 'transparent') + ';color:' + (on ? '#3f51e6' : '#ffffff') + ';box-shadow:' + (on ? '0 8px 20px rgba(21,26,59,.18)' : 'none')}><span style="font-size:13px;font-weight:600;opacity:.85">${this.dayShort(d.date)}</span><span style="font-size:22px;font-weight:800">${this.fd(d.date, { day: 'numeric' })}</span></button>`; })}
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:32px;padding-top:40px;border-top:1px solid rgba(243,239,230,.16)">
-            ${credits.map(([role, name]) => html`<div key=${name} style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#b7c1c7">${role}</span><span style="font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:36px;line-height:.9;text-transform:uppercase">${name}</span></div>`)}
+          <div key=${dayKey} className="qg-fade" style="display:flex;flex-direction:column;gap:24px">
+          ${group('Arrivent ce jour-là', arr, 'arriveTime')}
+          ${group('Repartent ce jour-là', lea, 'leaveTime')}
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>${this.fd(day.date, { weekday: 'long', day: 'numeric' }).replace(/^./, (c) => c.toUpperCase())}</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${keys.length} créneaux</span></div>
+            ${keys.map((k, i) => {
+              const id = dayKey + '-' + k, pr = st.proposals[id];
+              const hint = pos === 'mid' ? App.HINTS.mid[k][mid % 2] : App.HINTS[pos][k];
+              const going = pr ? (pr.going || []) : [], joined = going.includes(me);
+              return html`<div key=${id} style=${'display:flex;align-items:center;gap:14px;min-height:76px;box-sizing:border-box;padding:14px;border-radius:22px;background:' + (pr ? (i === 0 ? 'var(--card)' : 'var(--bg2)') : 'var(--card)') + ';border:' + (pr ? (i === 0 ? '1px solid var(--line)' : '1px solid transparent') : '1.5px dashed var(--ink3)') + ';box-shadow:' + (pr && i === 0 ? '0 14px 30px var(--shadow)' : 'none')}>
+                <span aria-hidden="true" style=${S.tile(pr ? 'var(--accsoft)' : 'var(--prisoft)', pr ? 'var(--acc)' : 'var(--pritext)')}>${Ico(pr ? I[App.SLOTS[k][2]] : I.plus, 22)}</span>
+                <button onClick=${() => this.openSlot(id)} style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;line-height:1.3;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer">
+                  <span style=${'font-size:15px;font-weight:700;color:' + (pr ? 'var(--ink)' : 'var(--pritext)')}>${pr ? pr.title : App.SLOTS[k][1] + ' · libre'}</span>
+                  <span style="font-size:13px;color:var(--ink2)">${this.fmtTime(App.SLOTS[k][0]) + ' · ' + (pr ? (pr.by ? 'Proposé par ' + (pr.by === me ? 'toi' : pr.by) : 'Proposé') + (going.length ? ' · ' + going.length + ' partant' + (going.length > 1 ? 's' : '') : '') : hint)}</span>
+                </button>
+                ${pr ? html`<button onClick=${() => this.toggleGoing(id)} aria-pressed=${joined} aria-label=${(joined ? 'Je ne viens plus à : ' : 'Je viens à : ') + pr.title} style=${'flex:none;min-width:62px;min-height:40px;padding:0 10px;border-radius:12px;border:0;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:' + (joined ? 'var(--pri)' : 'var(--card)') + ';color:' + (joined ? '#ffffff' : 'var(--pritext)')}>${joined ? 'J’y suis' : 'J’y vais'}</button>`
+                  : html`<button onClick=${() => this.openSlot(id)} style="flex:none;min-height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-size:13px;font-weight:700;cursor:pointer">Proposer</button>`}
+              </div>`;
+            })}
           </div>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;font-size:14px;line-height:1.5;color:#b7c1c7">
-            <span>Fait avec trop de vin chaud. Carte © OpenStreetMap et OpenFreeMap, météo Open-Meteo. ${syncText}</span>
-            <button onClick=${() => window.scrollTo({ top: 0, behavior: 'smooth' })} style="min-height:44px;padding:0 20px;border-radius:999px;border:1px solid rgba(243,239,230,.38);background:transparent;color:#f3efe6;font-weight:600;font-size:14px;cursor:pointer" style-hover="border-color:#f3efe6">Remonter ↑</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Les idées de la bande</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">Vote, ça remonte</span></div>
+            ${ideas.map((x) => { const on = (x.votes || []).includes(me); return html`<div key=${x.id} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 8px 8px 16px;border-radius:18px;background:var(--bg2)">
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35"><span style="font-size:14px;font-weight:600">${x.text}</span>${x.by && html`<span style="font-size:12px;color:var(--ink2)">Proposé par ${x.by === me ? 'toi' : x.by}</span>`}</span>
+              <button onClick=${() => this.toggleIn('ideas', x.id, 'votes')} aria-pressed=${on} aria-label=${(on ? 'Retirer mon vote : ' : 'Voter pour : ') + x.text} style=${'flex:none;min-width:64px;min-height:44px;padding:0 12px;border-radius:14px;border:0;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:14px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--card)') + ';color:' + (on ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 16, 2.6)}${(x.votes || []).length}</button>
+            </div>`; })}
+            <button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'idea', iday: dayKey }) })} style="min-height:52px;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.plus, 20, 2.4)}Proposer une idée</button>
           </div>
         </div>
-      </footer>`;
+      <//>`;
     }
 
-    renderLightbox(v) {
-      const lb = v.lb; if (!lb) return null;
-      const stop = (e) => e.stopPropagation();
-      const round = 'width:48px;height:48px;border-radius:50%;border:1px solid rgba(243,239,230,.38);background:transparent;color:#f3efe6;cursor:pointer';
-      return html`<div role="dialog" aria-modal="true" aria-label="Photo" onClick=${() => this.setState({ lightbox: null })} style="position:fixed;inset:0;z-index:1200;background:rgba(5,12,18,.95);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:72px 16px 24px">
-        <button onClick=${() => this.setState({ lightbox: null })} aria-label="Fermer" style=${round + ';position:absolute;top:16px;right:16px;font-size:24px;line-height:1'}>×</button>
-        <img onClick=${stop} src=${lb.src} alt=${`Photo postée par ${lb.by}`} style="max-width:100%;max-height:calc(100svh - 200px);border-radius:16px;object-fit:contain" />
-        <div onClick=${stop} style="display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;color:#f3efe6">
-          <button onClick=${() => this.stepLb(-1)} aria-label="Photo précédente" style=${round + ';font-size:20px'}>←</button>
-          <span style="font-size:15px;line-height:1.4;text-align:center">Par <strong>${lb.by}</strong> · ${v.f(new Date(lb.at), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-          <button onClick=${() => this.stepLb(1)} aria-label="Photo suivante" style=${round + ';font-size:20px'}>→</button>
-          <button onClick=${() => this.deletePhoto()} style="min-height:44px;padding:0 12px;border:0;background:transparent;color:#c9d1d6;font-size:14px;text-decoration:underline;text-underline-offset:4px;cursor:pointer">Supprimer</button>
+    // ---------------------------------------------------------------- publier
+    renderPublier(t) {
+      const st = this.state, p = st.pub, me = st.me, meAv = this.av(this.meP(), me);
+      const names = st.people.filter((x) => x.status !== 'absent').map((x) => x.name);
+      const forWho = p.forWho || names, author = p.author || me, payer = p.payer || me;
+      const amt = parseFloat(String(p.amount).replace(/\s/g, '').replace(',', '.'));
+      const days = this.dayList();
+      const chipRow = (list, cur, onPick, label) => html`<div role="radiogroup" aria-label=${label} style="display:flex;flex-wrap:wrap;gap:8px">${list.map(([val, lab]) => html`<button key=${val} role="radio" aria-checked=${cur === val} onClick=${() => onPick(val)} style=${S.chip(cur === val)}>${lab}</button>`)}</div>`;
+      const field = (label, value, onInput, placeholder, extra) => html`<label style=${S.field}>${label}<input value=${value} onInput=${onInput} placeholder=${placeholder} style=${S.line + (extra || '')} /></label>`;
+      return html`<${React.Fragment}>
+        <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
+          <button onClick=${() => this.setState({ screen: st.prev && st.prev !== 'publier' ? st.prev : 'accueil' })} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px"><h1 style=${S.h1}>Nouvelle publication</h1><span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.pen, 24)}</span></div>
         </div>
+        <div style="min-height:calc(100svh - 140px);box-sizing:border-box;display:flex;flex-direction:column;gap:22px;padding:var(--sheetpad) 20px calc(32px + env(safe-area-inset-bottom));background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Tu publies quoi${NB}?</span>
+            <div role="radiogroup" aria-label="Type de publication" style="display:flex;flex-wrap:wrap;gap:8px">${[['photo', 'Photo'], ['quote', 'Dinguerie'], ['expense', 'Dépense'], ['idea', 'Idée']].map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${p.type === k} onClick=${() => this.setPub({ type: k })} style=${S.chip(p.type === k, true) + ';min-height:44px;padding:0 16px'}>${l}</button>`)}</div>
+          </div>
+          ${p.type === 'photo' && html`<${React.Fragment}>
+            <input ref=${this.fileRef} type="file" accept="image/*" multiple onChange=${(e) => { const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)).map((f) => ({ file: f, url: URL.createObjectURL(f) })); e.target.value = ''; this.setPub({ files: p.files.concat(files) }); }} style="display:none" />
+            ${p.files.length ? html`<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+              ${p.files.map((f, i) => html`<span key=${f.url} style="position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--bg2)"><img src=${f.url} alt="Photo choisie" style="width:100%;height:100%;object-fit:cover" /><button onClick=${() => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } this.setPub({ files: p.files.filter((_, j) => j !== i) }); }} aria-label="Retirer cette photo" style="position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(21,26,59,.7);color:#ffffff;font-size:16px;line-height:1;cursor:pointer">×</button></span>`)}
+              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} aria-label="Ajouter d’autres photos" style="aspect-ratio:1;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:grid;place-items:center;cursor:pointer">${Ico(I.plus, 24, 2.4)}</button>
+            </div>` : html`<div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 20px;border-radius:24px;border:1.5px dashed var(--ink3);background:var(--bg2);text-align:center">
+              <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 56) + ';border-radius:18px'}>${Ico(I.image, 26)}</span>
+              <span style="font-size:16px;font-weight:700">Balance tes photos</span>
+              <span style="font-size:13px;line-height:1.4;color:var(--ink2)">Pellicule ou appareil photo. Elles sont réduites pour rester légères.</span>
+              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} style="min-height:44px;padding:0 20px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:14px;cursor:pointer">Choisir des photos</button>
+            </div>`}
+            ${field('Légende', p.caption, (e) => this.setPub({ caption: e.target.value }), 'Raconte, sans balancer personne')}
+            ${field('Où', p.place, (e) => this.setPub({ place: e.target.value }), 'Pont des Amours, le QG, le télésiège…')}
+          <//>`}
+          ${p.type === 'quote' && html`<${React.Fragment}>
+            <label style=${S.field}>La phrase<textarea value=${p.text} onInput=${(e) => this.setPub({ text: e.target.value })} rows="3" placeholder="« On rentre à minuit, max. »" style=${S.line + ';font-size:20px;font-weight:700;line-height:1.35;padding:6px 0;resize:none'}></textarea></label>
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Qui l’a dit</span>${chipRow(names.map((n) => [n, n]), author, (v) => this.setPub({ author: v }), 'Auteur')}</div>
+            ${field('Quand', p.moment, (e) => this.setPub({ moment: e.target.value }), 'Samedi, 2 h du mat’')}
+          <//>`}
+          ${p.type === 'expense' && html`<${React.Fragment}>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:20px">
+              ${field('Pour quoi', p.label, (e) => this.setPub({ label: e.target.value }), 'Courses raclette', ';min-width:0')}
+              <label style=${S.field}>Montant<span style="display:flex;align-items:center;border-bottom:1.5px solid var(--line)"><input value=${p.amount} onInput=${(e) => this.setPub({ amount: e.target.value })} inputMode="decimal" placeholder="0,00" style="flex:1;min-width:0;min-height:44px;border:0;background:transparent;font:inherit;font-size:16px;font-weight:700;color:var(--ink);padding:0;outline:none" /><span style="font-size:16px;font-weight:700;color:var(--ink)">€</span></span></label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Payé par</span>${chipRow(names.map((n) => [n, n]), payer, (v) => this.setPub({ payer: v }), 'Qui a payé')}</div>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <span style=${S.label + ';display:flex;justify-content:space-between'}><span>Pour qui</span><span>${forWho.length} · ${amt > 0 && forWho.length ? this.eur(amt / forWho.length) : '0,00 €'} chacun</span></span>
+              <div role="group" aria-label="Pour qui" style="display:flex;flex-wrap:wrap;gap:8px">${names.map((n) => { const on = forWho.includes(n); return html`<button key=${n} aria-pressed=${on} onClick=${() => this.setPub({ forWho: on ? forWho.filter((x) => x !== n) : forWho.concat(n) })} style=${S.chip(on)}>${n}</button>`; })}</div>
+            </div>
+          <//>`}
+          ${p.type === 'idea' && html`<${React.Fragment}>
+            ${field('Ton idée', p.idea, (e) => this.setPub({ idea: e.target.value }), 'Luge de nuit au Semnoz ?')}
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Quel jour</span>${chipRow([['', 'Peu importe']].concat(days.map((d) => [d.key, this.dayShort(d.date) + ' ' + this.fd(d.date, { day: 'numeric' })])), p.iday, (v) => this.setPub({ iday: v }), 'Jour')}</div>
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Quel moment</span>${chipRow(Object.keys(App.SLOTS).map((k) => [k, App.SLOTS[k][1]]), p.imoment, (v) => this.setPub({ imoment: v }), 'Moment')}</div>
+          <//>`}
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
+            ${p.error && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${p.error}</p>`}
+            <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:var(--bg2)">${Av(meAv, 36, 15)}<span style="font-size:14px;line-height:1.35"><span style="color:var(--ink2)">Publié au nom de</span> <strong>${me}</strong></span></div>
+            <button onClick=${() => { if (!st.busy) this.publish(); }} disabled=${st.busy} style=${S.cta + ';min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32);opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? 'Envoi en cours…' : { photo: 'Publier', quote: 'Afficher au mur', expense: 'Ajouter la dépense', idea: 'Proposer l’idée' }[p.type]}</button>
+          </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- tricount
+    split() {
+      const st = this.state, paid = {}, owed = {};
+      st.people.forEach((p) => { paid[p.name] = 0; owed[p.name] = 0; });
+      let total = 0;
+      st.expenses.forEach((e) => {
+        const forList = (e.for && e.for.length ? e.for : st.people.filter((p) => p.status !== 'absent').map((p) => p.name));
+        total += e.amount; paid[e.payer] = (paid[e.payer] || 0) + e.amount;
+        forList.forEach((n) => { owed[n] = (owed[n] || 0) + e.amount / forList.length; });
+      });
+      const names = Array.from(new Set(Object.keys(paid).concat(Object.keys(owed))));
+      const net = names.map((n) => ({ n, v: Math.round(((paid[n] || 0) - (owed[n] || 0)) * 100) }));
+      const cred = net.filter((b) => b.v > 0).sort((a, b) => b.v - a.v), debt = net.filter((b) => b.v < 0).map((b) => ({ n: b.n, v: -b.v })).sort((a, b) => b.v - a.v);
+      const tr = []; let i = 0, j = 0;
+      while (i < debt.length && j < cred.length) { const a = Math.min(debt[i].v, cred[j].v); if (a > 2) tr.push({ from: debt[i].n, to: cred[j].n, amount: a / 100 }); debt[i].v -= a; cred[j].v -= a; if (debt[i].v <= 0) i++; if (cred[j].v <= 0) j++; }
+      return { total, paid, owed, tr };
+    }
+    renderTricount(t) {
+      const st = this.state, me = st.me, sp = this.split();
+      const myNet = (sp.paid[me] || 0) - (sp.owed[me] || 0);
+      const names = st.people.filter((p) => p.status !== 'absent').map((p) => p.name);
+      return html`<${React.Fragment}>
+        <div style="padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Les comptes</h1><p style=${S.sub}>Qui doit quoi, sans se fâcher.</p></div>
+          <span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.euro, 24)}</span>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:28px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#3f51e6;color:#ffffff;display:flex;flex-direction:column;gap:16px;box-shadow:0 16px 32px rgba(63,81,230,.28)">
+            <span aria-hidden="true" style="position:absolute;right:-50px;top:-60px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
+            <div style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600;color:#eef0ff">Total du week-end</span><span style="font-size:38px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">${this.eur(sp.total)}</span></div>
+            <div style="position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Ta part</span><span style="font-size:18px;font-weight:800">${this.eur(sp.owed[me] || 0)}</span></div>
+              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Tu as payé</span><span style="font-size:18px;font-weight:800">${this.eur(sp.paid[me] || 0)}</span></div>
+            </div>
+            <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:18px;background:#ffffff;color:#151a3b"><span style="font-size:14px;font-weight:600">${myNet >= 0 ? 'On te doit' : 'Tu dois'}</span><span style=${'font-size:18px;font-weight:800;color:' + (myNet >= 0 ? '#3f51e6' : '#c81e5c')}>${this.eur(Math.abs(myNet))}</span></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Qui rembourse qui</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${sp.tr.length} virement${sp.tr.length > 1 ? 's' : ''}</span></div>
+            ${sp.tr.map((x, i) => { const mine = x.from === me || x.to === me; return html`<div key=${i} style=${'display:flex;align-items:center;gap:12px;min-height:68px;box-sizing:border-box;padding:12px 14px;border-radius:22px;background:' + (mine ? 'var(--card)' : 'var(--bg2)') + ';border:1px solid ' + (mine ? 'var(--line)' : 'transparent')}>
+              <span aria-hidden="true" style="display:flex;flex:none">${Av(this.av(this.pName(x.from), x.from), 38, 15, 'border:2px solid var(--card)')}<span style="margin-left:-10px">${Av(this.av(this.pName(x.to), x.to), 38, 15, 'border:2px solid var(--card)')}</span></span>
+              <span style="flex:1;min-width:0;font-size:14px;line-height:1.35">${x.from === me
+                ? html`<strong>Tu</strong> <span style="color:var(--ink2)">dois à</span> <strong>${x.to}</strong>`
+                : x.to === me
+                  ? html`<strong>${x.from}</strong> <span style="color:var(--ink2)">te doit</span>`
+                  : html`<strong>${x.from}</strong> <span style="color:var(--ink2)">doit à</span> <strong>${x.to}</strong>`}</span>
+              <span style=${'flex:none;font-size:16px;font-weight:800;color:' + (x.to === me ? 'var(--pritext)' : x.from === me ? 'var(--acctext)' : 'var(--ink)')}>${this.eur(x.amount)}</span>
+            </div>`; })}
+            ${!sp.tr.length && html`<p style="margin:0;padding:20px;border-radius:20px;background:var(--bg2);text-align:center;font-size:15px;color:var(--ink2)">${st.expenses.length ? 'Tout le monde est à jour. Miracle.' : 'Aucune dépense pour l’instant. Profitez-en.'}</p>`}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Les dépenses</h2><button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'expense' }) })} style="min-height:36px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:700;cursor:pointer">Ajouter</button></div>
+            ${st.expenses.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map((e) => html`<div key=${e.id} style="display:flex;align-items:center;gap:12px;min-height:72px;box-sizing:border-box;padding:12px 4px 12px 12px;border-radius:22px;background:var(--bg2)">
+              <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--acc)', 46)}>${Ico(I.euro, 22)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:15px;font-weight:700">${e.label}</span><span style="font-size:13px;color:var(--ink2)">Payé par ${e.payer === me ? 'toi' : e.payer} · pour ${(e.for || []).length === names.length || !(e.for || []).length ? 'toute la bande' : e.for.length + ' personnes'}</span></span>
+              <span style="flex:none;font-size:15px;font-weight:800">${this.eur(e.amount)}</span>
+              <button onClick=${() => this.openSheet('actions', { kind: 'expense', id: e.id })} aria-label=${'Options de la dépense ' + e.label} style=${S.icoBtn + ';width:40px;border-radius:12px'}>${Dots()}</button>
+            </div>`)}
+          </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- moi
+    renderMoi(t, phase) {
+      const st = this.state, me = st.me, p = this.meP(), meAv = this.av(p, me);
+      if (!st.fiche && p) setTimeout(() => this.loadFiche(), 0);
+      const myPhotos = st.photos.filter((x) => x.by === me), myQuotes = st.quotes.filter((x) => (x.by || x.author) === me);
+      const cultes = myPhotos.concat(myQuotes).reduce((a, x) => a + (x.likes || []).length, 0);
+      const info = this.infoRow(), canEdit = !!(p && p.orga), d = st.infosDraft || info;
+      const copyLabel = (key, base) => st.copied === key ? 'Copié' : base;
+      const row = (label, sub, icon, color, onClick, sw) => html`<button onClick=${onClick} role=${sw === undefined ? undefined : 'switch'} aria-checked=${sw === undefined ? undefined : sw} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:18px;border:0;background:var(--bg2);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
+        <span aria-hidden="true" style=${S.tile('var(--card)', color, 42) + ';border-radius:14px'}>${Ico(icon, 22)}</span>
+        <span style="flex:1;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:15px;font-weight:700">${label}</span>${sub && html`<span style="font-size:12px;color:var(--ink2)">${sub}</span>`}</span>
+        ${sw === undefined ? Ico(I.chevron, 18, 2, 'color:var(--ink3)') : html`<span aria-hidden="true" style=${'width:48px;height:28px;flex:none;border-radius:999px;padding:3px;box-sizing:border-box;display:flex;transition:background-color var(--qg-base) var(--qg-ease);background:' + (sw ? 'var(--pri)' : 'var(--ink3)')}><span style=${'width:22px;height:22px;border-radius:50%;background:#ffffff;box-shadow:0 2px 6px rgba(21,26,59,.25);transition:transform var(--qg-base) var(--qg-ease);transform:translateX(' + (sw ? 20 : 0) + 'px)'}></span></span>`}
+      </button>`;
+      return html`<${React.Fragment}>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:calc(28px + env(safe-area-inset-top)) 20px 24px;text-align:center;color:var(--heroink)">
+          <span style="width:104px;height:104px;border-radius:50%;padding:4px;box-sizing:border-box;background:linear-gradient(135deg,#3f51e6,#ff4f8b)">${Av(meAv, 96, 36, 'width:100%;height:100%;border:4px solid var(--app);box-sizing:border-box')}</span>
+          <h1 style="margin:4px 0 0;font-size:26px;font-weight:800;letter-spacing:-0.02em">${me}</h1>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:8px;font-size:14px;color:var(--heroink2)">${p && p.badge && html`<span style="padding:5px 12px;border-radius:999px;background:#ffe8f0;color:#c81e5c;font-size:12px;font-weight:700">${p.badge}</span>`}<span>${p && p.from ? 'Part de ' + p.from : 'Ville à préciser'}</span></div>
+          <button onClick=${() => { this.loadFiche(); this.go('profil'); }} style="min-height:40px;padding:0 16px;border-radius:12px;border:0;background:var(--herosoft);color:var(--heroink);font:inherit;font-weight:700;font-size:13px;cursor:pointer">Modifier le profil</button>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:16px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div style=${S.card + ';border-radius:22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px;text-align:center'}>
+            ${[[myQuotes.length, 'dinguerie' + (myQuotes.length > 1 ? 's' : '')], [myPhotos.length, 'photo' + (myPhotos.length > 1 ? 's' : '')], [cultes, cultes > 1 ? 'cultes reçus' : 'culte reçu']].map(([v, l]) => html`<span key=${l} style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:var(--ink2)">${l}</span></span>`)}
+          </div>
+          <div style=${S.card + ';display:flex;flex-direction:column;gap:20px;padding:20px'}>
+            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Ma fiche</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">Vue par toute la bande</span></div>
+            ${st.fiche && this.renderFicheForm()}
+            <button onClick=${() => this.saveFiche('Fiche enregistrée. La bande est au courant.')} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer ma fiche</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:26px;background:var(--bg2)">
+            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Infos du QG</h2>${canEdit && html`<button onClick=${() => this.setState({ infosEdit: !st.infosEdit, infosDraft: st.infosEdit ? null : Object.assign({}, info) })} style="min-height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--card);color:var(--pritext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">${st.infosEdit ? 'Fermer' : 'Modifier'}</button>`}</div>
+            ${st.infosEdit && html`<div style="display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:20px;background:var(--card)">
+              <label style=${S.field}>Adresse<input value=${d.address} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { address: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
+              <label style=${S.field}>Nom du wifi<input value=${d.wifiName} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { wifiName: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
+              <label style=${S.field}>Mot de passe du wifi<input value=${d.wifiPass} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { wifiPass: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
+              <button onClick=${() => this.saveInfos()} style=${S.cta + ';min-height:46px;border-radius:14px;font-size:15px'}>Enregistrer les infos</button>
+            </div>`}
+            <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:20px;background:var(--card)">
+              <span aria-hidden="true" style=${S.tile('var(--prisoft)', 'var(--pritext)', 44) + ';border-radius:14px'}>${Ico(I.pin, 22)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:12px;font-weight:600;color:var(--ink2)">Adresse</span><span style="font-size:15px;font-weight:700">${info.address}</span></span>
+              <button onClick=${() => this.copy(info.address, 'addr')} style="min-height:40px;padding:0 12px;border-radius:12px;border:0;background:var(--bg2);color:var(--pritext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">${copyLabel('addr', 'Copier')}</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:20px;background:var(--card)">
+              <div style="display:flex;align-items:center;gap:12px"><span aria-hidden="true" style=${S.tile('var(--accsoft)', 'var(--acc)', 44) + ';border-radius:14px'}>${Ico(I.wifi, 22)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:12px;font-weight:600;color:var(--ink2)">Wifi</span><span style="font-size:15px;font-weight:700;overflow-wrap:anywhere">${info.wifiName || 'Romain le complète bientôt'}</span></span></div>
+              ${info.wifiPass && html`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg2)">
+                <span style="display:flex;flex-direction:column;gap:1px;line-height:1.3;min-width:0"><span style="font-size:12px;font-weight:600;color:var(--ink2)">Mot de passe</span><span style="font-size:15px;font-weight:700;overflow-wrap:anywhere">${st.wifiShown ? info.wifiPass : '••••••••'}</span></span>
+                <span style="display:flex;gap:6px;flex:none">
+                  <button onClick=${() => this.setState({ wifiShown: !st.wifiShown })} aria-pressed=${st.wifiShown} aria-label=${st.wifiShown ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} style="width:40px;height:40px;border-radius:12px;border:0;background:var(--card);color:var(--pritext);display:grid;place-items:center;cursor:pointer">${Ico(I.eye, 20)}</button>
+                  <button onClick=${() => this.copy(info.wifiPass, 'wifi')} style="min-height:40px;padding:0 12px;border-radius:12px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:13px;cursor:pointer">${copyLabel('wifi', 'Copier')}</button>
+                </span>
+              </div>`}
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <h2 style=${S.h2 + ';margin:8px 0 4px'}>Plus</h2>
+            ${row('Les spots', (App.SPOTS.length + (st.spots || []).length) + ' adresses autour du lac', I.map, 'var(--pritext)', () => this.go('carte'))}
+            ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
+            ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) { this.save('notifOn', false); this.setState({ notifOn: false }); this.flash('Notifications coupées.'); } else this.enableNotifs(); }, !!st.notifOn)}
+            ${row('Mode sombre', st.dark ? 'Activé' : 'Désactivé', I.moon, 'var(--pritext)', () => { this.save('dark', !st.dark); this.setState({ dark: !st.dark }); }, !!st.dark)}
+            ${!this.isStandalone() && row('Installer l’appli', 'Le mode d’emploi animé', I.download, 'var(--pritext)', () => this.setState({ screen: 'onb', onbStep: 1, onbReturn: 'moi', demoStep: 0 }))}
+            ${phase === 'live' && row('Revoir l’ouverture du QG', 'L’animation du vendredi 16 h', I.replay, 'var(--acc)', () => this.startAnim('live'))}
+            ${phase === 'fini' && row('Revoir la fin du week-end', 'L’animation du lundi 11 h', I.replay, 'var(--acc)', () => this.startAnim('fin'))}
+            ${row('Changer de prénom', 'Si tu t’es trompé de case', I.user, 'var(--ink2)', () => this.setState({ screen: 'onb', onbStep: 2, onbReturn: null, pick: me }))}
+            ${row('Se déconnecter', 'Retour à la page d’entrée', I.logout, 'var(--ink2)', () => this.logout())}
+          </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- profil
+    renderProfil(t) {
+      const st = this.state, pr = st.prof, p = this.meP();
+      if (!pr) { setTimeout(() => this.loadFiche(), 0); return null; }
+      const a = Object.assign(this.av(p, st.me), { photo: pr.photo });
+      return html`<${React.Fragment}>
+        <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
+          <button onClick=${() => this.go('moi')} aria-label="Retour à mon profil" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
+          <h1 style=${S.h1 + ';margin-top:8px'}>Mon profil</h1>
+        </div>
+        <div style="min-height:calc(100svh - 140px);box-sizing:border-box;display:flex;flex-direction:column;gap:24px;padding:var(--sheetpad) 20px calc(32px + env(safe-area-inset-bottom));background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <input ref=${this.avatarRef} type="file" accept="image/*" onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; this.onAvatar(f); }} style="display:none" />
+          <div style="display:flex;align-items:center;gap:16px">
+            ${Av(a, 96, 34, 'box-shadow:0 0 0 4px var(--prisoft)')}
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <button onClick=${() => this.avatarRef.current && this.avatarRef.current.click()} disabled=${st.busy} style="min-height:44px;padding:0 16px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:14px;cursor:pointer">${st.busy ? 'Envoi…' : pr.photo ? 'Changer la photo' : 'Ajouter une photo'}</button>
+              ${pr.photo && html`<button onClick=${() => this.setState({ prof: Object.assign({}, pr, { photo: '', photoPath: '' }) })} style="min-height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--bg2);color:var(--acctext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">Retirer la photo</button>`}
+            </div>
+          </div>
+          <label style=${S.field}>Mon titre<input value=${pr.badge} onInput=${(e) => this.setState({ prof: Object.assign({}, pr, { badge: e.target.value.slice(0, 32) }) })} placeholder="Ex. : Chef raclette" style=${S.line + ';font-size:17px;font-weight:700'} /></label>
+          <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Des idées de titre</span><div style="display:flex;flex-wrap:wrap;gap:8px">${App.TITLES.map((x) => html`<button key=${x} aria-pressed=${pr.badge === x} onClick=${() => this.setState({ prof: Object.assign({}, pr, { badge: x }) })} style=${S.chip(pr.badge === x)}>${x}</button>`)}</div></div>
+          <label style=${S.field}>Je pars de<input value=${pr.from} onInput=${(e) => this.setState({ prof: Object.assign({}, pr, { from: e.target.value }) })} placeholder="Ta ville" style=${S.line} /></label>
+          <button onClick=${() => this.saveProfil()} disabled=${st.busy} style=${S.cta + ';margin-top:auto;min-height:58px'}>Enregistrer mon profil</button>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- playlist
+    renderPlaylist(t) {
+      const st = this.state, me = st.me, tracks = (st.tracks || []).slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length);
+      return html`<${React.Fragment}>
+        <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
+          <button onClick=${() => this.go('moi')} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
+          <h1 style=${S.h1 + ';margin-top:8px'}>La playlist</h1>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:22px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:linear-gradient(135deg,#5a48d6,#d42a6a);color:#ffffff;display:flex;flex-direction:column;gap:12px">
+            <span aria-hidden="true" style="position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.12)"></span>
+            <span aria-hidden="true" style="position:relative;width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I.music, 24)}</span>
+            <span style="position:relative;font-size:22px;font-weight:800">Le son du QG</span>
+            <span style="position:relative;font-size:13px;font-weight:600;color:#ffe3ee">${tracks.length} son${tracks.length > 1 ? 's' : ''} proposé${tracks.length > 1 ? 's' : ''} par la bande</span>
+            ${st.playlistUrl && html`<a href=${st.playlistUrl} target="_blank" rel="noopener" style="position:relative;align-self:flex-start;min-height:44px;padding:0 16px;border-radius:14px;background:#ffffff;color:#5a48d6;display:inline-flex;align-items:center;font-weight:700;font-size:14px;text-decoration:none">Ouvrir la playlist ↗</a>`}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <span style=${S.label}>${st.playlistUrl ? 'Changer le lien de la playlist' : 'Colle le lien de la playlist (Spotify, Deezer…)'}</span>
+            <div style="display:flex;gap:8px"><input value=${st.plDraft} onInput=${(e) => this.setState({ plDraft: e.target.value })} placeholder="https://open.spotify.com/playlist/…" aria-label="Lien de la playlist" style=${S.box + ';flex:1;min-width:0;font-size:14px'} />
+              <button onClick=${() => { const u = st.plDraft.trim(); if (!/^https?:\/\/\S+$/.test(u)) return this.flash('Colle un lien complet, qui commence par https://'); this.commit('playlistUrl', u, 'Playlist enregistrée. Montez le son.'); this.setState({ plDraft: '' }); }} style="min-height:46px;padding:0 16px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:14px;cursor:pointer">OK</button></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <h2 style=${S.h2}>Les sons proposés</h2>
+            ${tracks.map((x) => { const on = (x.votes || []).includes(me); return html`<div key=${x.id} style="display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 8px 8px 12px;border-radius:18px;background:var(--bg2)">
+              <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--acc)', 42) + ';border-radius:13px'}>${Ico(I.music, 20)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:14px;font-weight:700">${x.title}</span><span style="font-size:12px;color:var(--ink2)">${(x.artist || 'Artiste mystère') + ' · proposé par ' + (x.by === me ? 'toi' : x.by)}</span></span>
+              <button onClick=${() => this.toggleIn('tracks', x.id, 'votes')} aria-pressed=${on} aria-label=${(on ? 'Retirer mon vote pour ' : 'Voter pour ') + x.title} style=${'flex:none;min-width:52px;min-height:40px;padding:0 10px;border-radius:12px;border:0;font:inherit;font-weight:800;font-size:13px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--card)') + ';color:' + (on ? '#ffffff' : 'var(--pritext)')}>+${(x.votes || []).length}</button>
+              ${x.by === me && html`<button onClick=${() => this.commit('tracks', st.tracks.filter((y) => y.id !== x.id), 'Son retiré. Personne ne saura.')} aria-label=${'Retirer ' + x.title} style=${S.icoBtn + ';width:36px;font-size:18px'}>×</button>`}
+            </div>`; })}
+            ${!tracks.length && html`<p style="margin:0;padding:18px;border-radius:18px;background:var(--bg2);text-align:center;font-size:14px;color:var(--ink2)">Aucun son pour l’instant. Lance la soirée.</p>`}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:22px;border:1.5px dashed var(--ink3)">
+            <span style="font-size:15px;font-weight:700">Propose un son</span>
+            <input value=${st.tTitle} onInput=${(e) => this.setState({ tTitle: e.target.value })} placeholder="Titre" aria-label="Titre du son" style=${S.box} />
+            <input value=${st.tArtist} onInput=${(e) => this.setState({ tArtist: e.target.value })} placeholder="Artiste" aria-label="Artiste" style=${S.box} />
+            <button onClick=${() => { const title = st.tTitle.trim(); if (!title) return this.flash('Il manque le titre.'); this.commit('tracks', (st.tracks || []).concat({ id: this.uid('t'), title, artist: st.tArtist.trim(), by: me, votes: [me], at: Date.now() }), 'Son ajouté.'); this.setState({ tTitle: '', tArtist: '' }); }} style=${S.cta + ';min-height:46px;border-radius:14px;font-size:15px'}>Ajouter à la playlist</button>
+          </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- carte
+    renderCarte(t) {
+      const st = this.state, all = this.allSpots();
+      const visible = all.filter((s) => st.cat === 'all' || s.cat === st.cat);
+      const sel = st.selected === 'home' ? this.home() : (all.find((s) => s.id === st.selected) || this.home());
+      const cats = [['all', 'Tout']].concat(Object.keys(App.CATS).map((k) => [k, App.CATS[k]]));
+      const d = st.sDraft;
+      return html`<${React.Fragment}>
+        <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
+          <button onClick=${() => this.go('moi')} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
+          <h1 style=${S.h1 + ';margin-top:8px'}>Les bons spots</h1>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:18px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div role="radiogroup" aria-label="Catégorie" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">${cats.map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${st.cat === k} onClick=${() => this.setState({ cat: k, selected: 'home' })} style=${S.chip(st.cat === k, true) + ';flex:none'}>${l}</button>`)}</div>
+          <div style="position:relative;height:300px;border-radius:26px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)">
+            <div ref=${this.mapRef} role="application" aria-label="Carte des spots autour du lac d’Annecy" style="position:absolute;inset:0;opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)"></div>
+            ${st.placing && html`<div style="position:absolute;left:12px;right:60px;top:12px;z-index:5;padding:10px 14px;border-radius:14px;background:var(--pri);color:#ffffff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">Touche la carte pour placer le point<button onClick=${() => this.setState({ placing: false, sBusy: false })} style="min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #ffffff;background:transparent;color:#ffffff;font:inherit;font-weight:700;font-size:13px;cursor:pointer">Annuler</button></div>`}
+          </div>
+          <div style=${S.card + ';display:flex;flex-direction:column;gap:10px;padding:18px'}>
+            <span style="font-size:12px;font-weight:700;color:var(--acctext)">${sel.id === 'home' ? 'Le QG' : (App.CATS[sel.cat] || 'Adresse de la bande')}</span>
+            <span style="font-size:20px;font-weight:800;line-height:1.2">${sel.name}</span>
+            <p style="margin:0;font-size:14px;line-height:1.45;color:var(--ink2)">${sel.desc}</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+              <span style="font-size:13px;font-weight:700;color:var(--pritext)">${this.travel(sel)}${sel.by ? ' · ajouté par ' + sel.by : ''}</span>
+              <span style="display:flex;gap:6px">
+                ${sel.by && html`<button onClick=${() => this.openSheet('actions', { kind: 'spot', id: sel.id })} aria-label=${'Options de ' + sel.name} style=${S.icoBtn + ';width:42px;height:42px;border-radius:12px;background:var(--bg2)'}>${Dots()}</button>`}
+                <a href=${'https://www.google.com/maps/search/?api=1&query=' + sel.lat + ',' + sel.lng} target="_blank" rel="noopener" style="min-height:42px;padding:0 14px;border-radius:12px;background:var(--pri);color:#ffffff;display:inline-flex;align-items:center;font-size:13px;font-weight:700;text-decoration:none">Itinéraire ↗</a>
+              </span>
+            </div>
+          </div>
+          ${st.sOpen ? html`<div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:22px;border:1.5px dashed var(--ink3)">
+            <span style="font-size:15px;font-weight:700">Ajouter une adresse</span>
+            <input value=${d.name} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { name: e.target.value }) })} placeholder="Nom du lieu" aria-label="Nom du lieu" style=${S.box} />
+            <div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(App.CATS).map((k) => html`<button key=${k} aria-pressed=${d.cat === k} onClick=${() => this.setState({ sDraft: Object.assign({}, d, { cat: k }) })} style=${S.chip(d.cat === k)}>${App.CATS[k]}</button>`)}</div>
+            <input value=${d.desc} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { desc: e.target.value }) })} placeholder="Pourquoi on doit y aller" aria-label="Description" style=${S.box} />
+            <input value=${d.addr} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { addr: e.target.value }) })} placeholder="Adresse (facultatif)" aria-label="Adresse" style=${S.box} />
+            <div style="display:flex;gap:8px"><button onClick=${() => this.submitSpot()} disabled=${st.sBusy} style=${S.cta + ';flex:1;min-height:46px;border-radius:14px;font-size:15px'}>${st.sBusy ? 'Recherche…' : 'Ajouter à la carte'}</button><button onClick=${() => this.setState({ sOpen: false, placing: false })} style=${S.ghost + ';min-height:46px;padding:0 16px'}>Annuler</button></div>
+          </div>` : html`<button onClick=${() => this.setState({ sOpen: true })} style="min-height:52px;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.plus, 20, 2.4)}Ajouter une adresse</button>`}
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${[this.home()].concat(visible).map((s) => { const on = s.id === sel.id; return html`<button key=${s.id} onClick=${() => { this.setState({ selected: s.id }); this.panTo(s); }} aria-pressed=${on} style=${'display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:16px;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;background:' + (on ? 'var(--prisoft)' : 'var(--bg2)')}>
+              <span aria-hidden="true" style=${'width:10px;height:10px;flex:none;border-radius:50%;background:' + (s.id === 'home' ? '#151a3b' : s.by ? '#ff4f8b' : (App.CAT_COLORS[s.cat] || '#3f51e6'))}></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:14px;font-weight:700">${s.name}</span><span style="font-size:12px;color:var(--ink2)">${s.id === 'home' ? 'Le QG' : (App.CATS[s.cat] || '')}${s.by ? ' · ' + s.by : ''}</span></span>
+              <span style="font-size:12px;color:var(--ink2);text-align:right">${this.travel(s)}</span>
+            </button>`; })}
+          </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- feuilles
+    renderSheet(t) {
+      const st = this.state; if (!st.sheet || st.anim) return null;
+      const me = st.me, info = this.targetInfo();
+      let body = null, label = 'Options';
+      if (st.sheet === 'notifs') {
+        label = 'Activité';
+        const { all } = this.feedItems();
+        const acts = all.filter((x) => x.at > 1e12).sort((a, b) => b.at - a.at).slice(0, 8);
+        const txt = (x) => x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.text : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
+        const ico = { photo: I.image, quote: I.quote, idea: I.bulb, expense: I.euro };
+        body = html`<${React.Fragment}>
+          <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-size:20px;font-weight:800">Activité de la bande</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">5 notifs max par jour</span></div>
+          ${acts.map((x, i) => html`<div key=${i} style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--bg2)"><span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(ico[x.kind], 20)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35"><span style="font-size:14px;font-weight:600">${txt(x)}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}</span></span></div>`)}
+          ${!acts.length && html`<p style="margin:0;padding:20px;border-radius:18px;background:var(--bg2);text-align:center;font-size:14px;color:var(--ink2)">Rien de neuf pour l’instant.</p>`}
+          <button onClick=${() => { if (st.notifOn) { this.save('notifOn', false); this.setState({ notifOn: false }); this.flash('Notifications coupées.'); } else this.enableNotifs(); }} style=${S.ghost + ';color:var(--pritext)'}>${st.notifOn ? 'Couper les notifications' : 'Activer les notifications (5 max par jour)'}</button>
+        <//>`;
+      }
+      if (st.sheet === 'person' && st.target) {
+        const p = st.people.find((x) => x.id === st.target.id);
+        if (p) {
+          label = 'Fiche de ' + p.name;
+          const statusLabel = p.status === 'confirmé' ? 'Confirmé' : p.status === 'à confirmer' ? 'À confirmer' : 'Absent';
+          const when = (dk, tm) => dk ? this.dayLabel(dk) + (tm ? ' · ' + this.fmtTime(tm) : '') : 'pas encore dit';
+          body = html`<${React.Fragment}>
+            <div style="display:flex;align-items:center;gap:14px">${Av(this.av(p), 72, 26)}<span style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-size:22px;font-weight:800">${p.name}</span><span style="display:flex;flex-wrap:wrap;gap:6px">${p.badge && html`<span style="padding:4px 10px;border-radius:999px;background:var(--accsoft);color:var(--acctext);font-size:12px;font-weight:700">${p.badge}</span>`}<span style=${'padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:' + (p.status === 'confirmé' ? 'var(--prisoft)' : p.status === 'à confirmer' ? 'var(--accsoft)' : 'var(--bg2)') + ';color:' + (p.status === 'confirmé' ? 'var(--pritext)' : p.status === 'à confirmer' ? 'var(--acctext)' : 'var(--ink2)')}>${statusLabel}</span></span></span></div>
+            <div style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:18px;background:var(--bg2);font-size:14px;line-height:1.4">
+              <span><span style="color:var(--ink2)">Part de</span> <strong>${p.from || 'on ne sait pas encore'}</strong></span>
+              <span><span style="color:var(--ink2)">Arrive</span> <strong>${when(p.arriveDay, p.arriveTime)}</strong></span>
+              <span><span style="color:var(--ink2)">Repart</span> <strong>${when(p.leaveDay, p.leaveTime)}</strong></span>
+              <span><span style="color:var(--ink2)">Ramène</span> <strong>${(p.tags || []).length ? p.tags.join(', ') : 'rien de prévu'}</strong></span>
+              ${p.note && html`<span style="color:var(--ink2)">${p.note}</span>`}
+            </div>
+            <button onClick=${() => this.closeSheet()} style=${S.cta + ';min-height:52px;border-radius:16px;font-size:15px'}>Fermer</button>
+          <//>`;
+        }
+      }
+      if (st.sheet === 'slot' && st.target) {
+        const id = st.target.id, pr = st.proposals[id], [dk, k] = [id.slice(0, 10), id.slice(11)];
+        const ideas = st.ideas.slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length).slice(0, 4);
+        label = 'Proposer un créneau';
+        body = html`<${React.Fragment}>
+          <h2 style="margin:0;font-size:20px;font-weight:800">${this.dayLabel(dk)} · ${App.SLOTS[k] ? App.SLOTS[k][1] + ', ' + this.fmtTime(App.SLOTS[k][0]) : ''}</h2>
+          <input value=${st.slotDraft} onInput=${(e) => this.setState({ slotDraft: e.target.value })} placeholder="Ex. : luge au Semnoz" aria-label="Ce qu’on fait" style=${S.box} />
+          <div style="display:flex;flex-direction:column;gap:8px"><span style=${S.label}>Ou une idée de la bande</span><div style="display:flex;flex-wrap:wrap;gap:8px">${ideas.map((x) => html`<button key=${x.id} onClick=${() => this.setState({ slotDraft: x.text })} style=${S.chip(st.slotDraft === x.text)}>${x.text}</button>`)}</div></div>
+          <button onClick=${() => this.submitSlot()} style=${S.cta + ';min-height:52px;border-radius:16px;font-size:15px'}>${pr ? 'Changer le créneau' : 'Proposer'}</button>
+          ${pr && html`<button onClick=${() => this.clearSlot()} style=${S.ghost + ';color:var(--acctext)'}>Libérer le créneau</button>`}
+        <//>`;
+      }
+      if (st.sheet === 'actions' && info) {
+        const x = info.item;
+        const title = info.kind === 'photo' ? 'Photo de ' + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : x.name;
+        const sub = info.kind === 'photo' ? this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : 'Ajouté par ' + x.by;
+        const opt = (lbl, icon, onClick, danger) => html`<button onClick=${onClick} style=${'display:flex;align-items:center;gap:14px;min-height:56px;padding:0 12px;border-radius:16px;border:0;font:inherit;text-align:left;font-size:15px;cursor:pointer;background:' + (danger ? 'var(--accsoft)' : 'transparent') + ';color:' + (danger ? 'var(--acctext)' : 'var(--ink)') + ';font-weight:' + (danger ? 700 : 600)}><span aria-hidden="true" style=${S.tile(danger ? 'var(--card)' : 'var(--prisoft)', danger ? '#d42a6a' : 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(icon, 20)}</span>${lbl}</button>`;
+        body = html`<${React.Fragment}>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${x.src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${info.kind === 'photo' && opt('Voir en grand', I.zoom, () => this.setState({ lightbox: x.src, lightboxOut: false, sheet: null, target: null, sheetOut: false }))}
+            ${info.kind === 'quote' && opt(st.copied === 'quote' ? 'Phrase copiée' : 'Copier la phrase', I.copy, () => this.copy('« ' + x.text + ' » ' + x.author, 'quote'))}
+            ${opt(info.kind === 'expense' ? 'Supprimer la dépense' : info.kind === 'spot' ? 'Retirer de la carte' : 'Supprimer pour tout le monde', I.trash, () => this.openSheet('confirm'), true)}
+          </div>
+          <button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button>
+        <//>`;
+      }
+      if (st.sheet === 'confirm' && info) {
+        label = 'Confirmer la suppression';
+        const [ttl, txt] = info.kind === 'photo' ? ['Supprimer cette photo' + NB + '?', 'Elle disparaît du fil de toute la bande. Pas de retour en arrière possible.'] : info.kind === 'quote' ? ['Effacer cette dinguerie' + NB + '?', 'Elle disparaît du mur de toute la bande.'] : info.kind === 'expense' ? ['Supprimer cette dépense' + NB + '?', 'Les comptes de toute la bande sont recalculés.'] : ['Retirer cette adresse' + NB + '?', 'Elle disparaît de la carte de toute la bande.'];
+        body = html`<${React.Fragment}>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 4px;text-align:center"><span aria-hidden="true" style="width:64px;height:64px;border-radius:50%;background:var(--accsoft);color:#d42a6a;display:grid;place-items:center">${Ico(I.trash, 30)}</span><h2 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-0.01em">${ttl}</h2><p style="margin:0;max-width:30ch;font-size:15px;line-height:1.45;color:var(--ink2)">${txt}</p></div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button><button onClick=${() => this.doDelete()} style="min-height:54px;border-radius:18px;border:0;background:#d42a6a;color:#ffffff;font:inherit;font-weight:700;font-size:16px;cursor:pointer">Oui, supprimer</button></div>
+        <//>`;
+      }
+      // Pendant l'animation de sortie, l'élément visé a parfois déjà disparu (suppression) :
+      // on garde le dernier contenu affiché pour que la feuille sorte proprement.
+      if (body) this.lastSheet = { body, label, key: st.sheet };
+      else if (st.sheetOut && this.lastSheet) ({ body, label } = this.lastSheet);
+      if (!body) return null;
+      const out = st.sheetOut;
+      return html`<div style="position:fixed;inset:0;z-index:1100">
+        <button className=${'qg-backdrop' + (out ? ' qg-backdrop--out' : '')} onClick=${() => this.closeSheet()} aria-label="Fermer" style="position:absolute;inset:0;width:100%;border:0;background:rgba(15,19,48,.55);cursor:pointer"></button>
+        <section className=${'qg-sheet' + (out ? ' qg-sheet--out' : '')} role="dialog" aria-modal="true" aria-label=${label} style="position:absolute;left:0;right:0;bottom:0;margin:0 auto;width:100%;max-width:480px;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:12px 20px calc(28px + env(safe-area-inset-bottom));border-radius:32px 32px 0 0;background:var(--card);color:var(--ink);display:flex;flex-direction:column;gap:16px;box-shadow:0 -16px 40px rgba(21,26,59,.2)">
+          <span aria-hidden="true" style="align-self:center;width:44px;height:5px;border-radius:999px;background:var(--line)"></span>
+          <div key=${st.sheet} className="qg-fade" style="display:flex;flex-direction:column;gap:16px">${body}</div>
+        </section>
       </div>`;
     }
 
-    renderSheet(v) {
-      const st = v.st; if (!st.sheet) return null;
-      const fd = v.fd, fp = v.fp, fIsMe = v.fIsMe, me = v.me;
-      const stop = (e) => e.stopPropagation();
-      const sheetForm = st.sheet === 'form' && !!fd && !!fp;
-      const big = "margin:0;font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:56px;line-height:.85;text-transform:uppercase";
-      const q = 'font-size:15px;font-weight:600';
-      const chips = (list, padX) => list.map((c) => html`<button key=${c.key || c.label} onClick=${c.pick} aria-pressed=${c.on} style=${`min-height:44px;padding:0 ${padX}px;border-radius:999px;border:1.5px solid ${c.bd};background:${c.bg};color:${c.fg};font-weight:600;font-size:${padX === 18 ? 15 : 14}px;cursor:pointer`}>${c.label}</button>`);
-      const timeInput = 'min-height:44px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line2);background:var(--bg);color:var(--ink);font-size:15px';
-      const fTitle = fp ? (fIsMe ? `Salut ${fp.name}` : (/^[aeiouyéèêàâîïôûh]/i.test(fp.name) ? 'La fiche d’' : 'La fiche de ') + fp.name) : '';
-      return html`<div onClick=${() => this.closeSheet()} style="position:fixed;inset:0;z-index:1100;background:rgba(5,12,18,.6);display:flex;align-items:flex-end;justify-content:center">
-        <div role="dialog" aria-modal="true" aria-label=${st.sheet === 'who' ? 'Qui es-tu ?' : 'Ta fiche'} onClick=${stop} style="width:min(600px,100%);max-height:88svh;overflow:auto;padding:32px 20px calc(32px + env(safe-area-inset-bottom));border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;gap:24px;box-shadow:0 -16px 48px rgba(0,0,0,.35)">
-          ${st.sheet === 'who' && html`<div style="display:flex;flex-direction:column;gap:16px">
-            <h2 style=${big}>Tu es qui${NB}?</h2>
-            <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Pour signer tes photos, tes votes et tes idées. Ça reste sur ton téléphone.</p>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-              ${st.people.map((p) => { const c = v.chip(p.name === me); return html`<button key=${p.id} onClick=${() => this.pickMe(p.name)} style=${`min-height:56px;padding:0 12px;border-radius:16px;border:1.5px solid ${c.bd};background:${c.bg};color:${c.fg};font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:26px;text-transform:uppercase;cursor:pointer`}>${p.name}</button>`; })}
-            </div>
-          </div>`}
-          ${sheetForm && html`<${React.Fragment}>
-            <div style="display:flex;flex-direction:column;gap:8px">
-              <h2 style=${big}>${fTitle}</h2>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px">
-                <p style="margin:0;font-size:16px;line-height:1.5;color:var(--ink2)">Trente secondes, promis. Tout est modifiable plus tard.</p>
-                ${fIsMe && html`<button onClick=${() => this.setState({ sheet: 'who' })} style=${S.link}>Pas toi${NB}? Changer</button>`}
-              </div>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px">
-              <span style=${q}>${fIsMe ? 'Tu viens' + NB + '?' : `${fp.name} vient${NB}?`}</span>
-              <div style="display:flex;flex-wrap:wrap;gap:8px">
-                ${chips([['confirmé', 'Oui'], ['à confirmer', 'Peut-être'], ['absent', 'Non']].map(([val, label]) => { const on = fd.status === val; return { key: val, label, on, ...v.chip(on), pick: () => this.setFD({ status: val }) }; }), 18)}
-              </div>
-            </div>
-            ${fd.status !== 'absent' && html`<${React.Fragment}>
-              <div style="display:flex;flex-direction:column;gap:10px">
-                <span style=${q}>${fIsMe ? 'Tu arrives quand' + NB + '?' : 'Arrivée prévue' + NB + '?'}</span>
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
-                  ${chips(v.dayChips('arriveDay'), 14)}
-                  ${this.renderTimeField(fd, 'arrive', 'arriveTime', 'Heure d’arrivée')}
-                </div>
-              </div>
-              <div style="display:flex;flex-direction:column;gap:10px">
-                <span style=${q}>${fIsMe ? 'Et tu repars quand' + NB + '?' : 'Départ prévu' + NB + '?'}</span>
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
-                  ${chips(v.dayChips('leaveDay'), 14)}
-                  ${this.renderTimeField(fd, 'leave', 'leaveTime', 'Heure de départ')}
-                </div>
-              </div>
-              <label style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:600">${fIsMe ? 'Tu pars d’où' + NB + '?' : 'Part d’où' + NB + '?'}
-                <input id="f-from" value=${fd.from} onChange=${(e) => this.setFD({ from: e.target.value })} placeholder="Ex. : Lyon" style=${S.input} />
-              </label>
-              <div style="display:flex;flex-direction:column;gap:10px">
-                <span style=${q}>${fIsMe ? 'Tu ramènes quoi' + NB + '?' : 'Ramène quoi' + NB + '?'}</span>
-                <div style="display:flex;flex-wrap:wrap;gap:8px">
-                  ${chips(App.TAGS.map((t) => { const on = fd.tags.includes(t); return { key: t, label: t, on, ...v.chip(on), pick: () => this.setFD({ tags: on ? fd.tags.filter((x) => x !== t) : [...fd.tags, t] }) }; }), 14)}
-                </div>
-                <input id="f-note" value=${fd.note} onChange=${(e) => this.setFD({ note: e.target.value })} placeholder="Le détail : 4 places dans la voiture, un Time’s Up, du génépi…" aria-label="Le détail" style=${S.input} />
-              </div>
-              <label style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:600">${fIsMe ? 'Une idée d’activité' + NB + '?' : 'Une idée d’activité de sa part' + NB + '?'}
-                <input id="f-idea" value=${fd.idea} onChange=${(e) => this.setFD({ idea: e.target.value })} placeholder="Elle part direct dans « Les idées en lice »" style=${S.input} />
-                <span style="font-size:14px;font-weight:400;color:var(--ink2)">Une adresse précise${NB}? Ajoute-la plutôt sur la carte, section 06.</span>
-              </label>
-            <//>`}
-            <div style="display:flex;flex-wrap:wrap;gap:8px">
-              <button onClick=${() => this.saveForm()} style="min-height:52px;padding:0 28px;border-radius:999px;border:0;background:var(--acc);color:var(--on-acc);font-weight:600;font-size:16px;cursor:pointer">Enregistrer</button>
-              <button onClick=${() => this.closeSheet()} style=${S.ghost}>Plus tard</button>
-            </div>
-          <//>`}
+    // ---------------------------------------------------------------- animations d'ouverture et de fin
+    renderAnim() {
+      const st = this.state, A = st.anim, s = st.animStage; if (!A) return null;
+      const flakes = Array.from({ length: 22 }, (_, i) => ({ x: (i * 67 + 13) % 420, s: 3 + (i % 4), dur: 5200 + ((i * 937) % 4000), dx: ((i * 29) % 41) - 20 }));
+      if (A === 'live') return html`<div role="status" aria-live="polite" style=${'position:fixed;inset:0;z-index:1500;overflow:hidden;transition:opacity .6s ease;opacity:' + (s >= 4 ? 0 : 1)}>
+        <span aria-hidden="true" style=${'position:absolute;left:50%;top:75%;width:1600px;height:1600px;margin:-800px 0 0 -800px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#4b5df0,#2f43d6 45%,#1f2fb8 80%);transition:transform .75s cubic-bezier(.7,0,.3,1);transform:scale(' + (s >= 1 ? 1 : 0) + ')'}></span>
+        ${flakes.map((f, i) => html`<span key=${i} aria-hidden="true" data-flake="1" data-fall="1000" data-dur=${f.dur} data-dx=${f.dx} style=${`position:absolute;left:${f.x}px;top:-10px;width:${f.s}px;height:${f.s}px;border-radius:50%;background:#ffffff;transition:opacity .6s;opacity:${s >= 2 ? 0.9 : 0}`}></span>`)}
+        <svg aria-hidden="true" viewBox="0 0 390 300" preserveAspectRatio="none" style=${'position:absolute;left:0;width:100%;height:300px;bottom:120px;transition:transform .9s cubic-bezier(.2,.8,.2,1);transform:translateY(' + (s >= 2 ? '0px' : '320px') + ')'}><path d="M0 300 60 150l40 40 70-120 60 80 40-40 120 190z" fill="#ffffff" opacity=".28" /></svg>
+        <svg aria-hidden="true" viewBox="0 0 390 260" preserveAspectRatio="none" style=${'position:absolute;left:0;width:100%;height:260px;bottom:90px;transition:transform 1s .12s cubic-bezier(.2,.8,.2,1);transform:translateY(' + (s >= 2 ? '0px' : '300px') + ')'}><path d="M0 260 80 110l40 45 75-125 85 130 40-40 70 140z" fill="#ffffff" /><path d="m195 30 26 38-18-7-10 14-9-11-16 8z" fill="#c9d3ff" /></svg>
+        <div aria-hidden="true" style=${'position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#9cc2ff,#3f51e6);transition:height .9s .2s cubic-bezier(.2,.8,.2,1);height:' + (s >= 2 ? '110px' : '0px')}><span data-shimmer="1" style="position:absolute;left:12%;top:24px;width:30%;height:3px;border-radius:2px;background:rgba(255,255,255,.7)"></span><span data-shimmer="2" style="position:absolute;left:50%;top:46px;width:22%;height:3px;border-radius:2px;background:rgba(255,255,255,.6)"></span><span data-shimmer="3" style="position:absolute;left:25%;top:70px;width:38%;height:3px;border-radius:2px;background:rgba(255,255,255,.5)"></span></div>
+        <svg aria-hidden="true" width="70" height="70" viewBox="0 0 70 70" style=${'position:absolute;left:0;top:0;transition:transform 1.7s cubic-bezier(.45,0,.25,1);transform:translate(' + (s >= 2 ? 'calc(100vw + 20px)' : '-90px') + ',' + (s >= 2 ? '68vh' : '40vh') + ') rotate(24deg)'}><circle cx="40" cy="12" r="6" fill="#ff4f8b" /><path d="M38 19 30 36l12 6-6 14M30 36l-10 4M38 22l10 8" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /><path d="M10 60h52" stroke="#151a3b" strokeWidth="4" strokeLinecap="round" /><path d="m48 30 8 24" stroke="#151a3b" strokeWidth="2" strokeLinecap="round" /></svg>
+        <div style=${'position:absolute;left:24px;right:24px;top:18vh;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;color:#ffffff;transition:opacity .5s,transform .6s cubic-bezier(.3,1.5,.5,1);opacity:' + (s >= 3 ? 1 : 0) + ';transform:scale(' + (s >= 3 ? 1 : 0.7) + ')'}>
+          <span style="padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.18);font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase">Ven. 11 déc. · 16 h</span>
+          <span style="font-size:40px;font-weight:800;line-height:1.02;letter-spacing:-0.03em">Le QG est ouvert</span>
+          <span style="font-size:16px;font-weight:600;color:#dfe3ff">Bon week-end la bande. Annecy est à vous.</span>
+        </div>
+      </div>`;
+      return html`<div role="status" aria-live="polite" style=${'position:fixed;inset:0;z-index:1500;overflow:hidden;transition:opacity .7s ease;opacity:' + (s >= 4 ? 0 : 1)}>
+        <span aria-hidden="true" style=${'position:absolute;inset:0;background:linear-gradient(180deg,#2f43d6 0%,#7b5cd6 40%,#ff7a8a 68%,#ffb36b 100%);transition:opacity .9s;opacity:' + (s >= 1 ? 1 : 0)}></span>
+        <span aria-hidden="true" style=${'position:absolute;left:50%;width:130px;height:130px;margin-left:-65px;border-radius:50%;background:radial-gradient(circle,#fff3c4,#ffd27a 60%,#ffb36b);box-shadow:0 0 80px rgba(255,210,122,.8);transition:top 2s cubic-bezier(.45,0,.3,1);top:' + (s >= 2 ? '56vh' : '20vh')}></span>
+        <svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="none" style=${'position:absolute;left:0;width:100%;height:230px;bottom:30vh;transition:opacity .9s;opacity:' + (s >= 1 ? 1 : 0)}><path d="M0 230 70 90l45 50 80-120 90 110 45-45 60 145z" fill="#2a2160" /><path d="M0 230 40 170l50 30 60-60 70 70 60-40 110 60z" fill="#3a2d7a" /></svg>
+        <div aria-hidden="true" style=${'position:absolute;left:0;right:0;bottom:0;height:30vh;background:linear-gradient(180deg,#5a48d6,#151a3b);transition:opacity .9s;opacity:' + (s >= 1 ? 1 : 0)}><span data-shimmer="1" style="position:absolute;left:34%;top:20px;width:32%;height:4px;border-radius:2px;background:rgba(255,210,122,.8)"></span><span data-shimmer="2" style="position:absolute;left:39%;top:44px;width:22%;height:4px;border-radius:2px;background:rgba(255,210,122,.6)"></span><span data-shimmer="3" style="position:absolute;left:43%;top:66px;width:14%;height:4px;border-radius:2px;background:rgba(255,210,122,.45)"></span></div>
+        <div style=${'position:absolute;left:24px;right:24px;top:14vh;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;color:#ffffff;transition:opacity .7s,transform .8s cubic-bezier(.2,.8,.2,1);opacity:' + (s >= 3 ? 1 : 0) + ';transform:translateY(' + (s >= 3 ? '0px' : '30px') + ')'}>
+          <span style="font-size:44px;font-weight:800;line-height:1;letter-spacing:-0.03em">C’est fini.</span>
+          <span style="font-size:17px;font-weight:600;color:#fff0e6">À l’année prochaine. Si on se parle encore.</span>
         </div>
       </div>`;
     }
   }
 
-  const props = {
-    dateDepart: CFG.dateDepart, dateRetour: CFG.dateRetour,
-    modeParDefaut: CFG.modeParDefaut || 'sombre', grain: CFG.grain !== false
-  };
-  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App, props));
+  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
 })();

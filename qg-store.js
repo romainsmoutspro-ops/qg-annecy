@@ -3,7 +3,8 @@
 // sinon mode local (localStorage, rien n'est partagé entre téléphones).
 (function () {
   const NS = 'qg-annecy-v3:';
-  const KINDS = ['people', 'expenses', 'photos', 'quotes', 'proposals', 'ideas', 'spots', 'playlistUrl', 'tracks'];
+  // 'info' : adresse et wifi du QG, une seule ligne partagée (id 'qg'), modifiable par l'orga.
+  const KINDS = ['people', 'expenses', 'photos', 'quotes', 'proposals', 'ideas', 'spots', 'playlistUrl', 'tracks', 'info'];
   const BUCKET = 'qg-photos';
 
   class QGStore {
@@ -133,20 +134,49 @@
       }
     }
 
+    // --- resynchronisation ----------------------------------------------------------
+    // Sur téléphone, la connexion temps réel est coupée quand l'appli passe en arrière-plan :
+    // ce qui change pendant ce temps n'arrive jamais. Au retour dans l'appli, à la reconnexion
+    // réseau et quand le canal se reconnecte, on relit toute la base et on ne pousse que les
+    // types qui ont changé.
+    async resync(onKind, force) {
+      if (!this.remote) return;
+      if (this.resyncing) { if (force) this.resyncAgain = true; return; }
+      if (!force && Date.now() - (this.lastResync || 0) < 4000) return;
+      this.resyncing = true; this.lastResync = Date.now();
+      try {
+        const { data, error } = await this.sb.from('qg_items').select('kind,id,data,sort').range(0, 9999);
+        if (error) return;
+        const fresh = {}; KINDS.forEach((k) => { fresh[k] = {}; });
+        (data || []).forEach((r) => { if (fresh[r.kind]) fresh[r.kind][r.id] = { data: r.data, sort: Number(r.sort) || 0 }; });
+        KINDS.forEach((k) => {
+          const before = JSON.stringify(this.materialize(k));
+          this.cache[k] = fresh[k];
+          const after = this.materialize(k);
+          if (JSON.stringify(after) !== before) onKind(k, after);
+        });
+      } catch (e) { /* hors ligne : on réessaiera au prochain retour */ } finally {
+        this.resyncing = false;
+        if (this.resyncAgain) { this.resyncAgain = false; this.resync(onKind, true); }
+      }
+    }
+
     // --- temps réel ---------------------------------------------------------------
     subscribe(onKind) {
       if (this.remote) {
-        this.channel = this.sb.channel('qg-items')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'qg_items' }, (p) => {
-            if (p.eventType === 'DELETE') {
-              const o = p.old || {};
-              if (this.cache[o.kind] && o.id) { delete this.cache[o.kind][o.id]; onKind(o.kind, this.materialize(o.kind)); }
-            } else {
-              const n = p.new || {};
-              if (this.cache[n.kind] && n.id) { this.cache[n.kind][n.id] = { data: n.data, sort: Number(n.sort) || 0 }; onKind(n.kind, this.materialize(n.kind)); }
-            }
-          })
-          .subscribe();
+        this.openChannel(onKind);
+        // Retour dans l'appli : on relit la base. Après plus de 30 s d'absence, on rouvre aussi
+        // un canal neuf, car l'ancien a pu mourir sans prévenir (téléphone en veille).
+        this.onVisible = () => {
+          if (document.visibilityState === 'hidden') { this.hiddenAt = Date.now(); return; }
+          const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+          this.hiddenAt = 0;
+          if (away > 30000) this.openChannel(onKind);
+          this.resync(onKind);
+        };
+        this.onOnline = () => { this.openChannel(onKind); this.resync(onKind); };
+        document.addEventListener('visibilitychange', this.onVisible);
+        window.addEventListener('online', this.onOnline);
       } else {
         this.onStorage = (e) => {
           if (!e.key || e.key.indexOf(NS + 'rows:') !== 0) return;
@@ -158,9 +188,35 @@
         window.addEventListener('storage', this.onStorage);
       }
     }
+    // Ouvre (ou rouvre) l'abonnement aux changements de la table. Chaque canal a un nom
+    // unique pour ne jamais entrer en conflit avec l'ancien pendant sa fermeture.
+    openChannel(onKind) {
+      const first = !this.channel;
+      if (this.channel) { const old = this.channel; this.channel = null; try { this.sb.removeChannel(old); } catch (e) { /* déjà fermé */ } }
+      this.chanSeq = (this.chanSeq || 0) + 1;
+      let joined = false;
+      this.channel = this.sb.channel('qg-items-' + this.chanSeq + '-' + Date.now().toString(36))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'qg_items' }, (p) => {
+          if (p.eventType === 'DELETE') {
+            const o = p.old || {};
+            if (this.cache[o.kind] && o.id) { delete this.cache[o.kind][o.id]; onKind(o.kind, this.materialize(o.kind)); }
+          } else {
+            const n = p.new || {};
+            if (this.cache[n.kind] && n.id) { this.cache[n.kind][n.id] = { data: n.data, sort: Number(n.sort) || 0 }; onKind(n.kind, this.materialize(n.kind)); }
+          }
+        })
+        .subscribe((status) => {
+          if (status !== 'SUBSCRIBED') return;
+          // Canal rouvert ou reconnecté : on rattrape ce qui a pu passer pendant la coupure.
+          if (joined || !first) this.resync(onKind, true);
+          joined = true;
+        });
+    }
     unsubscribe() {
       if (this.channel) this.sb.removeChannel(this.channel);
       if (this.onStorage) window.removeEventListener('storage', this.onStorage);
+      if (this.onVisible) document.removeEventListener('visibilitychange', this.onVisible);
+      if (this.onOnline) window.removeEventListener('online', this.onOnline);
     }
 
     // --- photos -------------------------------------------------------------------

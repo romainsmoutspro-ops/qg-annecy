@@ -6,8 +6,8 @@
 // - Bibliothèques versionnées (unpkg, jsdelivr) et polices Google : cache d'abord.
 // - Tout le reste (Supabase, tuiles de la carte, météo) ne passe jamais par ce cache :
 //   les données partagées viennent toujours de la base.
-const CACHE = 'qg-annecy-v1';
-const SHELL = ['./', 'index.html', 'qg-app.js', 'qg-store.js', 'hero-lac.jpg', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CACHE = 'qg-annecy-v2';
+const SHELL = ['./', 'index.html', 'qg-app.js', 'qg-store.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 const CDN = ['https://unpkg.com/', 'https://cdn.jsdelivr.net/', 'https://fonts.googleapis.com/', 'https://fonts.gstatic.com/'];
 
 self.addEventListener('install', (e) => {
