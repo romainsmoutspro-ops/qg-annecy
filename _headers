@@ -1,0 +1,7 @@
+# En-têtes Netlify : le manifeste de l'appli doit être servi avec son vrai type,
+# et le service worker toujours revalidé pour que les mises à jour arrivent vite.
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+
+/sw.js
+  Cache-Control: no-cache
