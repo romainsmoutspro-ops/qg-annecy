@@ -1,0 +1,8 @@
+{
+  "name": "qg-annecy",
+  "private": true,
+  "description": "Fonctions Netlify du QG Annecy (notifications). Le site lui-même n'a pas d'étape de construction.",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
+}

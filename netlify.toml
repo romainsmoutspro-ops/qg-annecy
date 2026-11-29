@@ -1,0 +1,8 @@
+# Le site est publié tel quel depuis la racine du dépôt (pas de construction).
+# Les fonctions de notification sont dans netlify/functions.
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"

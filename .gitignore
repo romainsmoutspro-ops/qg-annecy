@@ -17,3 +17,7 @@ Desktop.ini
 .idea/
 *.swp
 *~
+
+# Netlify
+node_modules/
+.netlify/

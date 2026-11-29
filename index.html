@@ -82,7 +82,9 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
     supabaseUrl: 'https://ggwtnupalbfjckppcntr.supabase.co',
     supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdnd3RudXBhbGJmamNrcHBjbnRyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NjYwMzYsImV4cCI6MjExMTQ0MjAzNn0.8evfv9U2a8ruaCbqMw6fiGaudUGzfFT2L82ka2HcJqY',
     dateDepart: '2026-12-11T16:00:00+01:00',
-    dateRetour: '2026-12-14T11:00:00+01:00'
+    dateRetour: '2026-12-14T11:00:00+01:00',
+    // Clé publique des notifications (la clé privée n'est que dans Netlify).
+    vapidPublicKey: 'BPkbU_jEfisJcR4epQjGswd4Y_UYtJyIQ4b2a_6eb9rsenDxOQmvOhcEb9Cj-LtfsWjRA_g4weE-_VZ3o0sclVw'
   };
   // Invitation à installer l'appli (Android, Chrome, Edge) : gardée pour le bouton « Installer l'appli ».
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__qgInstall = e; });

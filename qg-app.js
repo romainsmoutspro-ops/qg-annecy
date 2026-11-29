@@ -224,8 +224,8 @@
       this.store.apply(k, ops);
       this.setState({ [k]: v });
       if (msg) this.flash(msg);
-      this.store.write(k, ops).catch(() => this.flash('Pas réussi à enregistrer. Vérifie ta connexion et réessaie.'));
-      return true;
+      this.lastCommit = this.store.write(k, ops).then(() => true, () => { this.flash('Pas réussi à enregistrer. Vérifie ta connexion et réessaie.'); return false; });
+      return this.lastCommit;
     }
     // Message éphémère : entrée douce, puis sortie animée avant de disparaître.
     flash(msg) {
@@ -300,6 +300,7 @@
       if (this.map) { this.map.remove(); this.map = null; }
     }
     componentDidUpdate(prevProps, prevState) {
+      if (prevState.me && this.state.me && prevState.me !== this.state.me && this.state.notifOn) this.syncPush();
       if (prevState.screen !== this.state.screen || prevState.onbStep !== this.state.onbStep) {
         try { window.scrollTo(0, 0); } catch (e) { /* rien */ }
       }
@@ -324,6 +325,7 @@
         const data = await this.store.load({ people: App.SEED_PEOPLE, ideas: App.SEED_IDEAS });
         this.setState(Object.assign({ synced: true, syncFailed: false }, data));
         if (!this.subscribed) { this.store.subscribe((k, v) => this.setState({ [k]: v })); this.subscribed = true; }
+        if (this.state.notifOn && this.state.me) this.syncPush();
         if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
         this.maybePlayPhaseAnim();
       } catch (e) {
@@ -381,6 +383,7 @@
     // ---------- navigation ----------
     // Se déconnecter : ce téléphone oublie qui tu es et revient à la page d'entrée. Rien n'est effacé dans la base.
     logout() {
+      if (this.state.notifOn) this.disableNotifs(true);
       try { localStorage.removeItem(App.LOCAL + 'me'); localStorage.removeItem(App.LOCAL + 'onboarded'); } catch (e) { /* rien */ }
       this.setState({ me: null, pick: null, fiche: null, prof: null, screen: 'onb', onbStep: 0, onbReturn: null, sheet: null, target: null });
     }
@@ -479,13 +482,15 @@
         p.files.forEach((f) => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } });
         this.setState({ busy: false });
         if (!out.length) return fail('L’envoi a échoué. Vérifie ta connexion et réessaie.');
-        this.commit('photos', out.concat(this.state.photos));
+        this.commit('photos', out.concat(this.state.photos)).then((ok) => ok && this.notify('photos', out.map((x) => x.id)));
         return this.finishPub((out.length > 1 ? out.length + ' photos publiées.' : 'Photo publiée.') + (failed ? ' ' + failed + ' n’a pas pu partir.' : ''));
       }
       if (p.type === 'quote') {
         const text = p.text.trim().replace(/^[«"\s]+|[»"\s]+$/g, '');
         if (!text) return fail('Il manque la phrase culte.');
-        this.commit('quotes', s.quotes.concat({ id: this.uid('q'), text, author: p.author || me, by: me, moment: p.moment.trim() || 'Quelque part pendant le week-end', likes: [], at: now }));
+        const qid = this.uid('q');
+        this.commit('quotes', s.quotes.concat({ id: qid, text, author: p.author || me, by: me, moment: p.moment.trim() || 'Quelque part pendant le week-end', likes: [], at: now }));
+        this.lastCommit.then((ok) => ok && this.notify('quotes', [qid]));
         return this.finishPub('Affichée au mur.');
       }
       if (p.type === 'expense') {
@@ -494,7 +499,9 @@
         if (!p.label.trim()) return fail('Dis-nous pour quoi, sinon c’est louche.');
         if (!(amount > 0)) return fail('Il manque le montant.');
         if (!forWho.length) return fail('Coche au moins une personne.');
-        this.commit('expenses', [{ id: this.uid('e'), label: p.label.trim(), amount: Math.round(amount * 100) / 100, payer: p.payer || me, for: forWho.slice(), at: now }].concat(s.expenses));
+        const eid = this.uid('e');
+        this.commit('expenses', [{ id: eid, label: p.label.trim(), amount: Math.round(amount * 100) / 100, payer: p.payer || me, for: forWho.slice(), at: now }].concat(s.expenses));
+        this.lastCommit.then((ok) => ok && this.notify('expenses', [eid]));
         return this.finishPub('Dépense ajoutée. Les comptes sont à jour.');
       }
       if (!p.idea.trim()) return fail('Il manque ton idée.');
@@ -646,12 +653,50 @@
     }
 
     // ---------- notifications ----------
+    pushSupported() { return !!(CFG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
+    // Demande l'autorisation (doit partir directement du toucher), puis abonne ce téléphone dans la base.
     async enableNotifs(silent) {
+      if (!this.pushSupported()) {
+        this.save('notifOn', false); this.setState({ notifOn: false });
+        this.flash(this.isIOS && !this.isStandalone() ? 'Sur iPhone, installe d’abord l’appli sur l’écran d’accueil, puis active les notifications depuis l’appli.' : 'Ce navigateur ne gère pas les notifications.');
+        return false;
+      }
       let ok = false;
-      try { if ('Notification' in window) ok = (await Notification.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+      try { ok = (await Notification.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+      if (ok) ok = await this.syncPush();
       this.save('notifOn', ok); this.setState({ notifOn: ok });
-      if (!silent) this.flash(ok ? 'Notifications autorisées sur ce téléphone. 5 max par jour.' : 'Notifications refusées. Tu peux les autoriser dans les réglages du téléphone.');
+      if (!silent || !ok) this.flash(ok ? 'Notifications activées sur ce téléphone. 5 max par jour.' : (typeof Notification !== 'undefined' && Notification.permission === 'denied' ? 'Notifications refusées. Tu peux les autoriser dans les réglages du téléphone.' : 'Activation impossible pour l’instant. Réessaie dans Moi.'));
       return ok;
+    }
+    // Abonne (ou réabonne) ce téléphone au nom de la personne connectée.
+    async syncPush() {
+      if (!this.pushSupported() || !this.store.remote || !this.state.me) return false;
+      try {
+        const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((res, rej) => setTimeout(() => rej(new Error('sw')), 8000))]);
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          const raw = atob(CFG.vapidPublicKey.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - CFG.vapidPublicKey.length % 4) % 4));
+          const key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        const { error } = await this.store.sb.rpc('qg_push_register', { p_endpoint: sub.endpoint, p_person: this.state.me, p_sub: sub.toJSON() });
+        return !error;
+      } catch (e) { return false; }
+    }
+    async disableNotifs(silent) {
+      this.save('notifOn', false); this.setState({ notifOn: false });
+      if (!silent) this.flash('Notifications coupées.');
+      try {
+        if (!this.pushSupported()) return;
+        const reg = await navigator.serviceWorker.getRegistration();
+        const sub = reg && await reg.pushManager.getSubscription();
+        if (sub) { if (this.store.remote) await this.store.sb.rpc('qg_push_unregister', { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+      } catch (e) { /* rien */ }
+    }
+    // Prévient la bande d'une nouvelle publication (la fonction Netlify relit tout dans la base).
+    notify(kind, ids) {
+      if (!this.store.remote || !ids || !ids.length) return;
+      try { fetch('/.netlify/functions/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, ids }), keepalive: true }).catch(() => {}); } catch (e) { /* rien */ }
     }
 
     // ---------- thème ----------
@@ -1293,7 +1338,7 @@
             <h2 style=${S.h2 + ';margin:8px 0 4px'}>Plus</h2>
             ${row('Les spots', (App.SPOTS.length + (st.spots || []).length) + ' adresses autour du lac', I.map, 'var(--pritext)', () => this.go('carte'))}
             ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
-            ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) { this.save('notifOn', false); this.setState({ notifOn: false }); this.flash('Notifications coupées.'); } else this.enableNotifs(); }, !!st.notifOn)}
+            ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
             ${row('Mode sombre', st.dark ? 'Activé' : 'Désactivé', I.moon, 'var(--pritext)', () => { this.save('dark', !st.dark); this.setState({ dark: !st.dark }); }, !!st.dark)}
             ${!this.isStandalone() && row('Installer l’appli', 'Le mode d’emploi animé', I.download, 'var(--pritext)', () => this.setState({ screen: 'onb', onbStep: 1, onbReturn: 'moi', demoStep: 0 }))}
             ${phase === 'live' && row('Revoir l’ouverture du QG', 'L’animation du vendredi 16 h', I.replay, 'var(--acc)', () => this.startAnim('live'))}
@@ -1437,7 +1482,7 @@
           <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-size:20px;font-weight:800">Activité de la bande</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">5 notifs max par jour</span></div>
           ${acts.map((x, i) => html`<div key=${i} style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--bg2)"><span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(ico[x.kind], 20)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35"><span style="font-size:14px;font-weight:600">${txt(x)}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}</span></span></div>`)}
           ${!acts.length && html`<p style="margin:0;padding:20px;border-radius:18px;background:var(--bg2);text-align:center;font-size:14px;color:var(--ink2)">Rien de neuf pour l’instant.</p>`}
-          <button onClick=${() => { if (st.notifOn) { this.save('notifOn', false); this.setState({ notifOn: false }); this.flash('Notifications coupées.'); } else this.enableNotifs(); }} style=${S.ghost + ';color:var(--pritext)'}>${st.notifOn ? 'Couper les notifications' : 'Activer les notifications (5 max par jour)'}</button>
+          <button onClick=${() => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }} style=${S.ghost + ';color:var(--pritext)'}>${st.notifOn ? 'Couper les notifications' : 'Activer les notifications (5 max par jour)'}</button>
         <//>`;
       }
       if (st.sheet === 'person' && st.target) {
