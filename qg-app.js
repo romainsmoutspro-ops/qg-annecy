@@ -196,6 +196,10 @@
       try { apercu = new URLSearchParams(location.search).get('apercu'); } catch (e) { apercu = null; }
       this.apercu = ['avant', 'live', 'fini'].includes(apercu) ? apercu : null;
       const me = this.load('me', null);
+      // ?ecran=profil : ouvert depuis la notification « photo de profil ».
+      let ecran = null;
+      try { ecran = new URLSearchParams(location.search).get('ecran'); } catch (e) { ecran = null; }
+      this.startProfil = !!(me && ecran === 'profil');
       const ua = navigator.userAgent || '';
       this.isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       this.state = {
@@ -203,7 +207,7 @@
         people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [],
         me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
         base: this.load('base', App.BASE),
-        screen: me ? 'accueil' : 'onb', prev: 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
+        screen: this.startProfil ? 'profil' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
         sheet: null, target: null, lightbox: '', toast: '', busy: false,
         search: '', sort: 'recent', tab: 'tout', day: null,
         pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
@@ -275,6 +279,8 @@
 
     // ---------- cycle de vie ----------
     componentDidMount() {
+      // On retire ?ecran=… de l'adresse : un rechargement ramène ensuite à l'accueil.
+      if (this.startProfil) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* rien */ } }
       this.installEvt = window.__qgInstall || null;
       this.onInstallable = (e) => { e.preventDefault(); this.installEvt = e; this.forceUpdate(); };
       this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.forceUpdate(); };
@@ -323,7 +329,7 @@
     async syncStore() {
       try {
         const data = await this.store.load({ people: App.SEED_PEOPLE, ideas: App.SEED_IDEAS });
-        this.setState(Object.assign({ synced: true, syncFailed: false }, data));
+        this.setState(Object.assign({ synced: true, syncFailed: false, fiche: null, prof: null }, data));
         if (!this.subscribed) { this.store.subscribe((k, v) => this.setState({ [k]: v })); this.subscribed = true; }
         if (this.state.notifOn && this.state.me) this.syncPush();
         if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
@@ -423,6 +429,8 @@
 
     // ---------- fiche et profil ----------
     loadFiche() {
+      // Pas avant l'arrivée des données de la base : sinon on éditerait les valeurs par défaut.
+      if (this.store.remote && !this.state.synced && !this.state.syncFailed) return;
       const p = this.meP(); if (!p) return;
       this.setState({
         fiche: { status: p.status, arriveDay: p.arriveDay || '', arriveTime: p.arriveTime || '', leaveDay: p.leaveDay || '', leaveTime: p.leaveTime || '', tags: (p.tags || []).slice() },

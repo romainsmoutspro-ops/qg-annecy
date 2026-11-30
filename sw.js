@@ -68,7 +68,11 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) if (c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) return c.focus();
+    for (const c of list) {
+      if (c.url.indexOf(self.registration.scope) !== 0 || !('focus' in c)) continue;
+      // Appli déjà ouverte : on l'amène au premier plan, et sur le bon écran si la notification en indique un.
+      return c.focus().then((w) => (url.indexOf('?') > -1 && w && 'navigate' in w) ? w.navigate(url) : w);
+    }
     return self.clients.openWindow(url);
   }));
 });

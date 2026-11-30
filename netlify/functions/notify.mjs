@@ -6,6 +6,14 @@ import { ready, json, getItems, claim, sendToBand, eur, cut } from '../lib/push.
 
 const RECENT_MS = 15 * 60 * 1000; // un élément plus vieux que 15 min ne déclenche plus rien
 
+const ANNONCES = {
+  'photo-profil': {
+    title: 'Ta photo de profil',
+    body: (p) => p + ', ajoute une photo sur ton profil pour que la bande te reconnaisse dans le fil. Ça prend 10 secondes.',
+    url: './?ecran=profil'
+  }
+};
+
 export default async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'POST attendu' });
   if (!ready()) return json(503, { error: 'notifications pas encore configurées' });
@@ -21,6 +29,17 @@ export default async (req) => {
       if (!person) return json(400, { error: 'prénom manquant' });
       if (!(await claim('test:' + person + ':' + Math.floor(Date.now() / 600000)))) return json(200, { skipped: 'déjà testé il y a moins de 10 min' });
       const stats = await sendToBand((p) => p === person ? { title: 'QG Annecy', body: 'Les notifications marchent. À très vite au QG' + ' !', tag: 'test' } : null);
+      return json(200, stats);
+    }
+
+    // Annonces de l'orga : le texte est écrit ici, personne ne peut envoyer un message libre.
+    // Chaque annonce ne part qu'une fois par jour ; persons limite éventuellement les destinataires.
+    if (kind === 'annonce') {
+      const a = ANNONCES[String(body.id || '')];
+      if (!a) return json(400, { error: 'annonce inconnue' });
+      const only = Array.isArray(body.persons) ? body.persons.map((x) => String(x).slice(0, 60)) : null;
+      if (!(await claim('annonce:' + body.id + ':' + new Date().toISOString().slice(0, 10)))) return json(200, { skipped: 'déjà envoyée aujourd’hui' });
+      const stats = await sendToBand((p) => (only && !only.includes(p)) ? null : { title: a.title, body: a.body(p), tag: 'annonce-' + body.id, url: a.url });
       return json(200, stats);
     }
 

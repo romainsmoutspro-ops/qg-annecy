@@ -24,6 +24,8 @@ alter table public.qg_push      enable row level security;
 alter table public.qg_push_sent enable row level security;
 revoke all on table public.qg_push, public.qg_push_sent from anon, authenticated;
 grant select, insert, update, delete on table public.qg_push, public.qg_push_sent to service_role;
+-- La fonction d'envoi relit les publications (photos, dingueries, dépenses, infos du QG).
+grant select on table public.qg_items to service_role;
 
 -- 3. S'abonner (ou changer de prénom) depuis l'appli.
 create or replace function public.qg_push_register(p_endpoint text, p_person text, p_sub jsonb)
