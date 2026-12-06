@@ -94,6 +94,8 @@
     bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
     walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
     nav: 'M3 11 21 3l-8 18-2-8z',
+    chat: 'M4 20l1.3-3.9A8 8 0 1 1 8 19zM9 10h6M9 13.5h4',
+    wheel: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
     car: 'M5 17h14M6.5 17l1.6-5.2A2 2 0 0 1 10 10.4h4a2 2 0 0 1 1.9 1.4L17.5 17M5 17v2M19 17v2M8 14.5h.01M16 14.5h.01',
     out: 'M7 17 17 7M8 7h9v9',
     flame: 'M12 21c-4 0-7-2.8-7-6.6 0-3.2 2.3-5.4 4-7.4.4 2 1.4 3 2.6 3.6C11.5 7.4 13 5 15.5 3c-.2 3 1.2 4.6 2.5 6.3 1 1.3 1.5 2.8 1.5 4.6C19.5 18 16 21 12 21z'
@@ -189,7 +191,7 @@
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
         tuto: null, tutoBox: null,
-        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: '', annWhen: '2026-12-12T10:00', annError: '', annConfirm: false
+        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: '', annWhen: '2026-12-12T10:00', annError: '', annConfirm: false, wheel: { rot: 0, spinning: false, result: null, names: [] }
       };
     }
 
@@ -288,12 +290,12 @@
       if (!this.pendingReload) return;
       const st = this.state, el = document.activeElement;
       const typing = !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || (st.pop && st.pop.open) || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
+      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || (st.pop && st.pop.open) || (st.wheel && st.wheel.spinning) || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
       this.pendingReload = false;
       try { location.reload(); } catch (e) { /* rien */ }
     }
     componentWillUnmount() {
-      clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT);
+      clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT); clearTimeout(this.wheelT);
       this.clearAnim();
       window.removeEventListener('keydown', this.onKey);
       document.removeEventListener('visibilitychange', this.onVis); clearTimeout(this.popT);
@@ -488,9 +490,16 @@
       });
     }
     setFiche(patch) { this.setState((s) => ({ fiche: Object.assign({}, s.fiche, patch) })); }
-    saveFiche(msg) {
+    saveFiche(msg, extra) {
       const p = this.meP(), f = this.state.fiche; if (!p || !f) return;
-      this.commit('people', this.state.people.map((x) => x.id !== p.id ? x : Object.assign({}, x, { status: f.status, arriveDay: f.arriveDay, arriveTime: f.arriveTime, leaveDay: f.leaveDay, leaveTime: f.leaveTime, tags: f.tags.slice() })), msg);
+      this.commit('people', this.state.people.map((x) => x.id !== p.id ? x : Object.assign({}, x, { status: f.status, arriveDay: f.arriveDay, arriveTime: f.arriveTime, leaveDay: f.leaveDay, leaveTime: f.leaveTime, tags: f.tags.slice() }, extra || {})), msg);
+    }
+    // Photo choisie à l'arrivée : enregistrée avec la fiche (un seul envoi), l'ancienne est retirée.
+    photoPatch() {
+      const p = this.meP(), pr = this.state.prof; if (!p || !pr) return null;
+      if ((pr.photo || '') === (p.photo || '')) return null;
+      if (p.photoPath && p.photoPath !== pr.photoPath) this.store.removePhotoFile({ path: p.photoPath });
+      return { photo: pr.photo || '', photoPath: pr.photoPath || '' };
     }
     async onAvatar(file) {
       if (!file || !/^image\//.test(file.type)) return;
@@ -498,7 +507,7 @@
       try {
         const up = await this.store.uploadPhoto(this.uid('av'), await this.shrink(file, 480));
         this.setState((s) => ({ prof: Object.assign({}, s.prof, { photo: up.src, photoPath: up.path || '' }), busy: false }));
-        this.flash('Photo prête. Enregistre ton profil.');
+        this.flash('Photo prête. Pense à enregistrer.');
       } catch (e) { this.setState({ busy: false }); this.flash('L’envoi a échoué. Vérifie ta connexion.'); }
     }
     saveProfil() {
@@ -810,12 +819,15 @@
     // ---------- infos du QG (partagées, modifiables par l'orga) ----------
     infoRow() {
       const r = (this.state.info || []).find((x) => x.id === 'qg') || {};
-      return { id: 'qg', address: r.address || App.ADDRESS.replace(', France', ''), wifiName: r.wifiName || '', wifiPass: r.wifiPass || '' };
+      return { id: 'qg', address: r.address || App.ADDRESS.replace(', France', ''), wifiName: r.wifiName || '', wifiPass: r.wifiPass || '', waLink: r.waLink || '' };
     }
     saveInfos() {
       const d = this.state.infosDraft; if (!d) return;
+      const wa = String(d.waLink || '').trim();
+      if (wa && !QL.waLinkOk(wa)) return this.flash('Le lien doit commencer par https://chat.whatsapp.com/ ou https://wa.me/');
+      const cur = (this.state.info || []).find((x) => x.id === 'qg') || {};
       const rest = (this.state.info || []).filter((x) => x.id !== 'qg');
-      this.commit('info', rest.concat({ id: 'qg', address: d.address.trim(), wifiName: d.wifiName.trim(), wifiPass: d.wifiPass.trim() }), 'Infos du QG mises à jour pour toute la bande.');
+      this.commit('info', rest.concat(Object.assign({}, cur, { id: 'qg', address: d.address.trim(), wifiName: d.wifiName.trim(), wifiPass: d.wifiPass.trim(), waLink: wa })), 'Infos du QG mises à jour pour toute la bande.');
       this.setState({ infosEdit: false, infosDraft: null });
     }
 
@@ -921,9 +933,9 @@
     render() {
       const st = this.state, t = this.theme(), phase = this.phase();
       const vars = Object.entries({ app: t.app, bg: t.bg, bg2: t.bg2, card: t.card, line: t.line, ink: t.ink, ink2: t.ink2, ink3: t.ink3, pri: t.pri, pritext: t.pritext, prisoft: t.prisoft, acc: t.acc, acctext: t.acctext, accsoft: t.accsoft, heroink: t.heroink, heroink2: t.heroink2, herosoft: t.herosoft, sheetr: t.sheetr, sheetpad: t.sheetpad, navbg: t.navbg, navbd: t.navbd, navink: t.navink, navon: t.navon, shadow: t.shadow }).map(([k, v]) => '--' + k + ':' + v).join(';');
-      const showNav = ['accueil', 'programme', 'tricount', 'moi', 'playlist', 'carte'].includes(st.screen) && !st.anim;
-      const screens = { onb: () => this.renderOnb(t), accueil: () => this.renderAccueil(t, phase), programme: () => this.renderProgramme(t), publier: () => this.renderPublier(t), tricount: () => this.renderTricount(t), moi: () => this.renderMoi(t, phase), profil: () => this.renderProfil(t), playlist: () => this.renderPlaylist(t), carte: () => this.renderCarte(t) };
-      const push = st.screen === 'onb' || ['publier', 'profil', 'playlist', 'carte'].includes(st.screen);
+      const showNav = ['accueil', 'programme', 'tricount', 'moi', 'playlist', 'carte', 'roue'].includes(st.screen) && !st.anim;
+      const screens = { onb: () => this.renderOnb(t), accueil: () => this.renderAccueil(t, phase), programme: () => this.renderProgramme(t), publier: () => this.renderPublier(t), tricount: () => this.renderTricount(t), moi: () => this.renderMoi(t, phase), profil: () => this.renderProfil(t), playlist: () => this.renderPlaylist(t), carte: () => this.renderCarte(t), roue: () => this.renderRoue(t) };
+      const push = st.screen === 'onb' || ['publier', 'profil', 'playlist', 'carte', 'roue'].includes(st.screen);
       return html`<div ref=${this.rootRef} className="qg-app" style=${'position:relative;max-width:480px;margin:0 auto;min-height:100svh;background:var(--app);color:var(--ink);font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;transition:background .6s ease;' + vars}>
         ${this.renderSyncBanner()}
         <div key=${st.screen === 'onb' ? 'onb' + st.onbStep : st.screen} className=${'qg-screen' + (push ? ' qg-screen--push' : '')} style=${'padding-bottom:' + (showNav ? 'calc(120px + env(safe-area-inset-bottom))' : '0px')}>${(screens[st.screen] || screens.accueil)()}</div>
@@ -953,7 +965,7 @@
     renderNav() {
       const cur = this.state.screen;
       const item = (key, label, icon) => {
-        const on = cur === key || (key === 'moi' && ['playlist', 'carte'].includes(cur));
+        const on = cur === key || (key === 'moi' && ['playlist', 'carte', 'roue'].includes(cur));
         return html`<button data-tuto=${key} onClick=${() => this.go(key)} aria-current=${on ? 'page' : undefined} style=${'min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;font-size:11px;cursor:pointer;color:' + (on ? 'var(--navon)' : 'var(--navink)') + ';font-weight:' + (on ? 800 : 600)}>${Ico(icon, 24)}${label}</button>`;
       };
       return html`<nav aria-label="Navigation principale" style="position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(452px,calc(100% - 28px));z-index:1000">
@@ -1065,8 +1077,13 @@
         if (!st.fiche) setTimeout(() => this.loadFiche(), 0);
         body = html`<div style="flex:1;display:flex;flex-direction:column;gap:20px;padding:16px 20px 28px">
           <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Ta fiche, ${st.me}</h1><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">Trente secondes. Toute la bande la verra, et tu pourras la changer plus tard.</p></div>
+          <input ref=${this.avatarRef} type="file" accept="image/*" onChange=${(e) => { const fl = e.target.files && e.target.files[0]; e.target.value = ''; this.onAvatar(fl); }} style="display:none" />
+          <div style="display:flex;align-items:center;gap:16px">
+            <button onClick=${() => this.avatarRef.current && this.avatarRef.current.click()} aria-label=${st.prof && st.prof.photo ? 'Changer la photo' : 'Ajouter une photo'} style="position:relative;width:76px;height:76px;flex:none;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;box-shadow:0 0 0 4px var(--prisoft)">${Av(Object.assign(this.av(this.meP(), st.me), { photo: (st.prof && st.prof.photo) || '' }), 76, 28)}<span aria-hidden="true" style="position:absolute;right:-4px;bottom:-4px;width:30px;height:30px;box-sizing:border-box;border-radius:50%;background:var(--pri);color:#ffffff;border:3px solid var(--bg);display:grid;place-items:center">${Ico(I.plus, 14, 3)}</span></button>
+            <span style="display:flex;flex-direction:column;align-items:flex-start;gap:6px"><span style="font-size:15px;font-weight:700">Ta photo de profil</span><button onClick=${() => this.avatarRef.current && this.avatarRef.current.click()} disabled=${st.busy} style="min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--bg2);color:var(--pritext);font:inherit;font-weight:700;font-size:14px;cursor:pointer">${st.busy ? 'Envoi…' : st.prof && st.prof.photo ? 'Changer la photo' : 'Ajouter une photo'}</button></span>
+          </div>
           ${st.fiche && this.renderFicheForm()}
-          <button onClick=${() => { this.saveFiche(); this.setState({ onbStep: 4 }); }} style=${S.cta + ';margin-top:auto;min-height:58px'}>Enregistrer ma fiche</button>
+          <button onClick=${() => { if (st.busy) return; this.saveFiche(undefined, this.photoPatch()); this.setState({ onbStep: 4 }); }} style=${S.cta + ';margin-top:auto;min-height:58px'}>Enregistrer ma fiche</button>
         </div>`;
       }
       if (step === 4) {
@@ -1295,6 +1312,13 @@
                 <span style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${h.title}</span><span style="font-size:13px;font-weight:500;color:#f2f3ff">${this.dayLabel(h.day) + ' · ' + this.fmtTime(h.time)}</span></span>
               </button>`) : html`<button onClick=${() => this.go('programme')} style="flex:1;min-height:120px;border-radius:24px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Rien de calé pour l’instant. Ajoute le premier créneau${NB}!</button>`}
             </div>
+          </div>
+          <div style="padding:8px 20px 0">
+            <button onClick=${() => this.go('roue')} style="width:100%;display:flex;align-items:center;gap:14px;min-height:72px;padding:12px 16px 12px 12px;box-sizing:border-box;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 8px 20px var(--shadow)">
+              <span aria-hidden="true" style="width:48px;height:48px;flex:none;box-sizing:border-box;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line);background:conic-gradient(#3f51e6 0deg 90deg,#e7eefc 90deg 180deg,#d42a6a 180deg 270deg,#5a48d6 270deg 360deg)"></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:800">Tirage au sort</span><span style="font-size:13px;line-height:1.35;color:var(--ink2)">Un clic, la roue désigne qui s’y colle.</span></span>
+              ${Ico(I.chevron, 20, 2, 'color:var(--ink3)')}
+            </button>
           </div>
           <div style="display:flex;flex-direction:column;gap:12px;padding:12px 20px 0">
             <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Le fil</h2><span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--accsoft);color:var(--acctext);font-size:12px;font-weight:700"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:var(--acc)"></span>${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Souvenirs' : 'Partagé avec la bande'}</span></div>
@@ -1558,6 +1582,9 @@
       const cultes = myPhotos.concat(myQuotes).reduce((a, x) => a + (x.likes || []).length, 0);
       const info = this.infoRow(), canEdit = !!(p && p.orga), d = st.infosDraft || info;
       const ann = this.annonceRow();
+      const stLabel = (App.STATUS.find((x) => x[0] === (p && p.status)) || ['', 'À préciser'])[1];
+      const moveSum = (dk, tk) => p && p[dk] ? this.dayLabel(p[dk]) + (p[tk] ? ', ' + this.fmtTime(p[tk]) : '') : 'à préciser';
+      const ficheChips = [['Je viens', stLabel]].concat(!p || p.status === 'absent' ? [] : [['J’arrive', moveSum('arriveDay', 'arriveTime')], ['Je repars', moveSum('leaveDay', 'leaveTime')]].concat((p.tags || []).length ? [['Je ramène', p.tags.join(', ')]] : []));
       const annSub = ann.status === 'sent' ? 'Envoyée ' + this.ago(ann.sentAt) : ann.status === 'planned' ? 'Planifiée : ' + this.annWhenLabel(ann.at) : 'La notif « propose tes idées », une seule fois';
       const copyLabel = (key, base) => st.copied === key ? 'Copié' : base;
       const row = (label, sub, icon, color, onClick, sw) => html`<button onClick=${onClick} role=${sw === undefined ? undefined : 'switch'} aria-checked=${sw === undefined ? undefined : sw} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:18px;border:0;background:var(--bg2);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
@@ -1576,10 +1603,11 @@
           <div style=${S.card + ';border-radius:22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px;text-align:center'}>
             ${[[myQuotes.length, 'dinguerie' + (myQuotes.length > 1 ? 's' : '')], [myPhotos.length, 'photo' + (myPhotos.length > 1 ? 's' : '')], [cultes, cultes > 1 ? 'cultes reçus' : 'culte reçu']].map(([v, l]) => html`<span key=${l} style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:var(--ink2)">${l}</span></span>`)}
           </div>
-          <div style=${S.card + ';display:flex;flex-direction:column;gap:20px;padding:20px'}>
-            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Ma fiche</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">Vue par toute la bande</span></div>
-            ${st.fiche && this.renderFicheForm()}
-            <button onClick=${() => this.saveFiche('Fiche enregistrée. La bande est au courant.')} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer ma fiche</button>
+          <div style=${S.card + ';display:flex;flex-direction:column;gap:12px;padding:18px 18px 16px'}>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="display:flex;flex-direction:column;gap:2px"><h2 style=${S.h2}>Ma fiche</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">Vue par toute la bande</span></div><button onClick=${() => { this.loadFiche(); this.openSheet('fiche', null); }} style="flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--prisoft);color:var(--pritext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">Modifier</button></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              ${ficheChips.map(([k, v]) => html`<span key=${k} style="display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;background:var(--bg2);font-size:13px;font-weight:700"><span style="font-weight:600;color:var(--ink2)">${k}</span>${v}</span>`)}
+            </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:26px;background:var(--bg2)">
             <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Infos du QG</h2>${canEdit && html`<button onClick=${() => this.setState({ infosEdit: !st.infosEdit, infosDraft: st.infosEdit ? null : Object.assign({}, info) })} style="min-height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--card);color:var(--pritext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">${st.infosEdit ? 'Fermer' : 'Modifier'}</button>`}</div>
@@ -1587,6 +1615,7 @@
               <label style=${S.field}>Adresse<input value=${d.address} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { address: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
               <label style=${S.field}>Nom du wifi<input value=${d.wifiName} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { wifiName: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
               <label style=${S.field}>Mot de passe du wifi<input value=${d.wifiPass} onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { wifiPass: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
+              <label style=${S.field}>Lien du groupe WhatsApp<input value=${d.waLink || ''} type="url" inputMode="url" placeholder="https://chat.whatsapp.com/…" onInput=${(e) => this.setState({ infosDraft: Object.assign({}, d, { waLink: e.target.value }) })} style=${S.line + ';font-size:15px'} /></label>
               <button onClick=${() => this.saveInfos()} style=${S.cta + ';min-height:46px;border-radius:14px;font-size:15px'}>Enregistrer les infos</button>
             </div>`}
             <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:20px;background:var(--card)">
@@ -1604,10 +1633,19 @@
                 </span>
               </div>`}
             </div>
+            ${info.waLink ? html`<a href=${info.waLink} target="_blank" rel="noopener" style="display:flex;align-items:center;gap:12px;min-height:68px;padding:12px 14px 12px 12px;box-sizing:border-box;border-radius:20px;background:var(--card);color:var(--ink);text-decoration:none">
+              <span aria-hidden="true" style=${S.tile('#dff5e8', '#16723f', 44) + ';border-radius:14px'}>${Ico(I.chat, 22)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:15px;font-weight:700">Groupe WhatsApp</span><span style="font-size:12px;color:var(--ink2)">La discussion de la bande</span></span>
+              <span style="flex:none;min-height:40px;padding:0 14px;border-radius:12px;background:#16723f;color:#ffffff;display:inline-flex;align-items:center;font-weight:700;font-size:13px">Ouvrir</span>
+            </a>` : html`<button onClick=${() => { if (canEdit) this.setState({ infosEdit: true, infosDraft: Object.assign({}, info) }); else this.flash('L’orga n’a pas encore ajouté le lien.'); }} style="display:flex;align-items:center;gap:12px;min-height:68px;padding:12px 14px 12px 12px;box-sizing:border-box;border-radius:20px;border:0;background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
+              <span aria-hidden="true" style=${S.tile('#dff5e8', '#16723f', 44) + ';border-radius:14px'}>${Ico(I.chat, 22)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:15px;font-weight:700">Groupe WhatsApp</span><span style="font-size:12px;color:var(--ink2)">${canEdit ? 'Colle le lien d’invitation dans Modifier' : 'L’orga n’a pas encore ajouté le lien'}</span></span>
+            </button>`}
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <h2 style=${S.h2 + ';margin:8px 0 4px'}>Plus</h2>
             ${row('Les spots', (QL.STATIC_SPOTS.length + (st.spots || []).length) + ' adresses autour du QG', I.map, 'var(--pritext)', () => this.go('carte'))}
+            ${row('Tirage au sort', 'La roue désigne qui s’y colle', I.wheel, 'var(--acc)', () => this.go('roue'))}
             ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
             ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
             ${canEdit && row('Relancer la bande pour les idées', annSub, I.bulb, 'var(--acc)', () => { this.setState({ annError: '', annConfirm: false }); this.openSheet('annonce', null); })}
@@ -1687,6 +1725,47 @@
             <input value=${st.tArtist} onInput=${(e) => this.setState({ tArtist: e.target.value })} placeholder="Artiste" aria-label="Artiste" style=${S.box} />
             <button onClick=${() => { const title = st.tTitle.trim(); if (!title) return this.flash('Il manque le titre.'); this.commit('tracks', (st.tracks || []).concat({ id: this.uid('t'), title, artist: st.tArtist.trim(), by: me, votes: [me], at: Date.now() }), 'Son ajouté.'); this.setState({ tTitle: '', tArtist: '' }); }} style=${S.cta + ';min-height:46px;border-radius:14px;font-size:15px'}>Ajouter à la playlist</button>
           </div>
+        </div>
+      <//>`;
+    }
+
+    // ---------------------------------------------------------------- tirage au sort
+    // Tirage uniforme (QGLogic.wheelSpin) : on choisit d'abord le nom, puis l'angle d'arrivée pour
+    // que la flèche tombe dans sa part. Le nom affiché est donc toujours celui sous la flèche.
+    wheelNames() { return this.state.people.filter((p) => p.status !== 'absent').map((p) => p.name); }
+    spin() {
+      const w = this.state.wheel, list = w.spinning ? w.names : this.wheelNames();
+      if (w.spinning || list.length < 2) return;
+      const r = QL.wheelSpin(list.length, w.rot, Math.random(), Math.random(), this.reduced ? 0 : 1800);
+      this.setState({ wheel: { rot: r.rot, spinning: true, result: null, names: list } });
+      clearTimeout(this.wheelT);
+      this.wheelT = setTimeout(() => this.setState((s) => ({ wheel: Object.assign({}, s.wheel, { spinning: false, result: list[QL.wheelIndexAt(r.rot, list.length)] }) })), this.reduced ? 0 : 4400);
+    }
+    renderRoue(t) {
+      const st = this.state, w = st.wheel;
+      const names = w.spinning || w.result ? (w.names || []) : this.wheelNames(), n = names.length, a = n ? 360 / n : 360;
+      const SEG = [['#3f51e6', '#ffffff'], ['#e7eefc', '#2f43d6'], ['#d42a6a', '#ffffff'], ['#5a48d6', '#ffffff']];
+      const segOf = (i) => (n % 4 === 1 && i === n - 1) ? SEG[1] : SEG[i % 4];
+      const grad = n ? 'conic-gradient(' + names.map((_, i) => segOf(i)[0] + ' ' + (i * a).toFixed(2) + 'deg ' + ((i + 1) * a).toFixed(2) + 'deg').join(', ') + ')' : 'var(--bg2)';
+      const fs = n > 10 ? 12 : 14;
+      return html`<${React.Fragment}>
+        <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
+          <button onClick=${() => this.go(st.prev && !['roue', 'publier', 'onb'].includes(st.prev) ? st.prev : 'accueil')} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
+          <h1 style=${S.h1 + ';margin-top:8px'}>Tirage au sort</h1>
+          <p style="margin:6px 0 0;font-size:14px;font-weight:600;color:var(--heroink2)">Un clic, la roue désigne qui s’y colle.</p>
+        </div>
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:22px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          <div style="position:relative;align-self:center;width:min(320px,100%);aspect-ratio:320/334;margin-top:8px">
+            <span aria-hidden="true" style="position:absolute;left:50%;top:0;z-index:3;width:0;height:0;margin-left:-15px;border-left:15px solid transparent;border-right:15px solid transparent;border-top:28px solid #d42a6a;filter:drop-shadow(0 4px 6px rgba(15,19,48,.3))"></span>
+            <div aria-hidden="true" style=${'position:absolute;left:1.25%;top:5.4%;width:97.5%;aspect-ratio:1;box-sizing:border-box;border-radius:50%;overflow:hidden;border:6px solid var(--card);box-shadow:0 18px 40px var(--shadow),0 0 0 1px var(--line);background:' + grad + ';transform:rotate(' + w.rot + 'deg);transition:' + (this.reduced ? 'none' : 'transform 4.3s cubic-bezier(.12,.66,.08,1)')}>
+              ${names.map((nm, i) => html`<span key=${nm + i} style=${'position:absolute;inset:0;display:flex;justify-content:center;pointer-events:none;transform:rotate(' + ((i + 0.5) * a).toFixed(2) + 'deg)'}><span style=${'margin-top:16px;font-size:' + fs + 'px;font-weight:800;line-height:1;color:' + segOf(i)[1]}>${nm}</span></span>`)}
+            </div>
+            <span aria-hidden="true" style="position:absolute;left:50%;top:52%;z-index:2;width:60px;height:60px;margin:-30px 0 0 -30px;box-sizing:border-box;border-radius:50%;background:var(--card);border:4px solid var(--card);box-shadow:0 6px 16px var(--shadow);display:grid;place-items:center;color:var(--pritext);font-size:15px;font-weight:800">QG</span>
+          </div>
+          <div aria-live="polite" style="min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center">
+            ${w.result && !w.spinning ? html`<${React.Fragment}><span style="font-size:13px;font-weight:700;color:var(--ink2)">Le sort a désigné</span><span style="font-size:40px;font-weight:800;line-height:1.1;letter-spacing:-0.03em;color:var(--pritext)">${w.result + ' !'}</span><//>` : html`<span style="font-size:15px;color:var(--ink2)">${w.spinning ? 'Ça tourne…' : n < 2 ? 'Il faut au moins deux personnes dans la bande.' : 'Touche le bouton, la roue fait le reste.'}</span>`}
+          </div>
+          <button onClick=${() => this.spin()} aria-disabled=${w.spinning || n < 2} style=${'min-height:56px;border-radius:18px;border:0;font:inherit;font-weight:700;font-size:16px;cursor:pointer;background:' + (w.spinning ? 'var(--bg2)' : 'var(--pri)') + ';color:' + (w.spinning ? 'var(--ink2)' : '#ffffff')}>${w.spinning ? 'Ça tourne…' : w.result ? 'Relancer la roue' : 'Lancer la roue'}</button>
         </div>
       <//>`;
     }
@@ -1874,6 +1953,15 @@
             <button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button>
           <//>`;
         }
+      }
+      if (st.sheet === 'fiche') {
+        label = 'Ma fiche';
+        body = html`<${React.Fragment}>
+          <h2 style="margin:0;font-size:20px;font-weight:800">Ma fiche</h2>
+          ${st.fiche ? this.renderFicheForm() : html`<span aria-hidden="true" className="qg-skeleton" style="height:200px;border-radius:20px"></span>`}
+          <button onClick=${() => { this.saveFiche('Fiche enregistrée. La bande est au courant.'); this.closeSheet(); }} disabled=${!st.fiche} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer ma fiche</button>
+          <button onClick=${() => this.closeSheet()} style="min-height:44px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Annuler</button>
+        <//>`;
       }
       if (st.sheet === 'actions' && info) {
         const x = info.item;
