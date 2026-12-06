@@ -400,7 +400,7 @@
     // la base, ou copie sur ce téléphone) est plus ancienne que QGLogic.TUTORIAL_VERSION.
     maybeTuto() {
       const st = this.state;
-      if (st.tuto != null || !st.me || this.tutoFor === st.me || st.screen !== 'accueil' || st.anim || st.sheet) return;
+      if (st.tuto != null || !st.me || this.tutoFor === st.me || st.screen !== 'accueil' || st.anim || st.sheet || this.phase() === 'fini') return;
       if (this.store.remote && !st.synced && !st.syncFailed) return;
       this.tutoFor = st.me;
       const p = this.meP();

@@ -1,49 +1,51 @@
-# QG Annecy : mise en ligne
+# Le QG : l'appli du week-end
 
-Site du week-end « Opération Reblochon » (11 au 14 décembre 2026), porté depuis le design
-Claude Design `QG Annecy.dc.html` (source archivée dans le dossier parent).
+Appli de la bande pour l'« Opération Reblochon » (Annecy, 11 au 14 décembre 2026), installable
+sur le téléphone. React 18 + htm sans construction, Supabase pour les données partagées,
+Netlify pour l'hébergement et les notifications.
 
 ## Contenu du dossier
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Page, styles, **configuration** (clés Supabase, dates, thème) |
-| `qg-app.js` | L'application (sections, tricount, carte, photos…) |
-| `qg-store.js` | Stockage partagé : Supabase si configuré, sinon navigateur |
-| `supabase-setup.sql` | Script à lancer une fois dans Supabase |
-| `hero-lac.jpg` | Photo du hero |
+| `index.html` | Page, styles, **configuration** (clés publiques Supabase, dates), version de l'appli |
+| `qg-app.js` | L'application (écrans, feuilles, tutoriel, programme, comptes, carte, roue…) |
+| `qg-logic.js` | Logique pure et testée : migration du programme, idées à voter, parts et remboursements, roue, spots |
+| `qg-store.js` | Stockage partagé : Supabase si configuré, sinon navigateur (mode test) |
+| `sw.js` | Service worker : appli hors ligne et mise à jour des téléphones |
+| `netlify/functions/` | `notify` (notifications après une publication, annonces), `ouverture` (rappel le 11/12), `annonce-idees` (annonce planifiée) |
+| `netlify/lib/push.mjs` | Envoi des notifications (5 par jour et par téléphone au plus) |
+| `tests/` | `python tests/run.py` lance les tests dans Chrome sans fenêtre |
+| `supabase-setup.sql`, `supabase-notifs.sql` | Scripts lancés une fois dans Supabase |
 
-## 1. Créer la base Supabase (10 minutes, gratuit)
+## Données (table `qg_items` : kind, id, data)
 
-1. Créer un compte sur supabase.com, puis **New project** (région : Europe, Paris ou Francfort).
-2. **SQL Editor > New query**, coller tout `supabase-setup.sql`, cliquer **Run**.
-3. **Project Settings > API** : copier la *Project URL* et la clé *anon public*.
-4. Dans `index.html`, remplir `supabaseUrl` et `supabaseAnonKey` dans `window.QG_CONFIG`.
+| kind | Contenu |
+|---|---|
+| `people` | La bande et les fiches (`tuto` : version du tutoriel déjà vue) |
+| `events` | Le programme : `{ id, day, time, title, kind: plan / idea, by, going[], votes[], seen[], createdAt }` |
+| `expenses` | Dépenses : `for` (personnes), `shares` facultatif `{ nom: montant }` si les parts sont ajustées |
+| `payments` | Remboursements : `{ id, from, to, amount, method, createdAt }` |
+| `info` | `qg` (adresse, wifi, lien WhatsApp), `migration-programme`, `annonce-idees` |
+| `photos`, `quotes`, `spots`, `tracks`, `playlistUrl` | Le fil, la carte, la playlist |
+| `proposals`, `ideas` | Programme de la v1, **en lecture seule** : converti une fois en `events` au chargement |
 
-Sans ces deux valeurs, le site marche en **mode local** : chaque téléphone garde ses
-propres données, rien n'est partagé. Le pied de page indique le mode actif.
+## Mettre en ligne une nouvelle version
 
-## 2. Mettre en ligne
+1. `python tests/run.py` doit afficher « OK ».
+2. Augmenter ensemble `VERSION` dans `sw.js`, `window.QG_VERSION` et les `?v=` des scripts dans
+   `index.html` : c'est ce qui fait recharger les téléphones (au premier moment calme).
+3. Un seul `git push` sur `main` : chaque déploiement Netlify coûte 15 crédits (300 par mois).
 
-Le plus simple : app.netlify.com/drop, glisser le dossier `site/` entier. Netlify donne
-une URL du type `https://nom-au-hasard.netlify.app`, à renommer puis envoyer à la bande.
+## Notifications
 
-## Ce qui est partagé, ce qui ne l'est pas
-
-- **Partagé en direct** (Supabase, temps réel) : la bande et les fiches, les créneaux
-  proposés, les idées et votes, les dépenses, les photos (bucket `qg-photos`), les
-  punchlines, les adresses ajoutées sur la carte, le lien de playlist et les sons proposés.
-- **Propre à chaque téléphone** : « Tu es qui ? », le mode clair/sombre.
+- Après une photo, une dinguerie ou une dépense (`notify`), rappel d'ouverture le 11/12 à 15 h.
+- « Propose tes idées » : une seule fois, envoyée ou planifiée par l'orga depuis Moi
+  (planification seulement pendant le week-end).
 
 ## Sécurité, à savoir
 
-Pas de comptes : la clé publique permet de lire et d'écrire. Quiconque a l'URL du site
-peut donc tout modifier ou supprimer. Le site est exclu des moteurs de recherche
-(`noindex`), mais ne diffuse le lien qu'à la bande. Après le week-end, on peut mettre le
-projet Supabase en pause.
-
-## Écarts avec le prompt initial
-
-Le design livré par Claude Design couvre les sections 1 à 6 du prompt plus la playlist.
-La logistique (adresse, code, wifi, covoiturage), la checklist et les défis ne sont pas
-encore designés : à demander dans une prochaine itération.
+Pas de comptes : la clé publique permet de lire et d'écrire. Quiconque a l'URL de l'appli peut
+donc tout modifier. Le site est exclu des moteurs de recherche (`noindex`), le dépôt git est
+public : aucun secret ni lien privé (wifi, WhatsApp) dans le code, ils vivent dans la base.
+Après le week-end, on peut mettre le projet Supabase en pause.
