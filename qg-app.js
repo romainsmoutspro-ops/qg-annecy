@@ -171,7 +171,7 @@
       { id: 's2', cat: 'neige', name: 'La Clusaz', lat: 45.9045, lng: 6.4235, desc: 'Le vrai ski, pour ceux qui ont envie de se lever tôt.', time: '≈ 50 min en voiture' }
     ];
     static EMPTY_SPOT = { name: '', cat: 'restos', desc: '', addr: '' };
-    static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, idea: '', iday: '', itime: '', error: '' };
+    static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, custom: {}, editId: null, idea: '', iday: '', itime: '', error: '' };
 
     constructor(props) {
       super(props);
@@ -208,7 +208,7 @@
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
         tuto: null, tutoBox: null,
-        evDraft: null, evError: '', evConfirm: false, pop: null
+        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: ''
       };
     }
 
@@ -571,13 +571,23 @@
         return this.finishPub('Affichée au mur.');
       }
       if (p.type === 'expense') {
-        const amount = parseFloat(String(p.amount).replace(/\s/g, '').replace(',', '.'));
-        const forWho = p.forWho || names;
+        // Parts en centimes : égales par défaut, les montants tapés restent fixes et le reste se
+        // répartit. « for » garde la liste des personnes (lue par l'ancienne version) ; « shares »
+        // n'est enregistré que si une part a été ajustée.
+        const sp = QL.split(p.amount, p.forWho || names, p.custom, this.expenseNames(p));
         if (!p.label.trim()) return fail('Dis-nous pour quoi, sinon c’est louche.');
-        if (!(amount > 0)) return fail('Il manque le montant.');
-        if (!forWho.length) return fail('Coche au moins une personne.');
+        const err = QL.splitError(sp, (n) => this.eur(n)); if (err) return fail(err);
+        const shares = QL.sharesOf(sp);
+        const data = { label: p.label.trim(), amount: sp.A / 100, payer: p.payer || me, for: sp.inc.slice() };
+        if (p.editId) {
+          const old = s.expenses.find((x) => x.id === p.editId);
+          if (!old) return fail('Cette dépense a été supprimée entre-temps.');
+          const next = Object.assign({}, old, data); if (shares) next.shares = shares; else delete next.shares;
+          this.commit('expenses', s.expenses.map((x) => x.id === p.editId ? next : x));
+          return this.finishPub('Dépense modifiée. Les comptes sont à jour.');
+        }
         const eid = this.uid('e');
-        this.commit('expenses', [{ id: eid, label: p.label.trim(), amount: Math.round(amount * 100) / 100, payer: p.payer || me, for: forWho.slice(), at: now }].concat(s.expenses));
+        this.commit('expenses', [Object.assign({ id: eid }, data, shares ? { shares } : {}, { at: now })].concat(s.expenses));
         this.lastCommit.then((ok) => ok && this.notify('expenses', [eid]));
         return this.finishPub('Dépense ajoutée. Les comptes sont à jour.');
       }
@@ -601,6 +611,7 @@
       if (t.kind === 'quote') { const q = this.state.quotes.find((x) => x.id === t.id); return q ? { kind: 'quote', item: q } : null; }
       if (t.kind === 'photo') { const ph = this.state.photos.find((x) => x.id === t.id); return ph ? { kind: 'photo', item: ph } : null; }
       if (t.kind === 'spot') { const sp = this.state.spots.find((x) => x.id === t.id); return sp ? { kind: 'spot', item: sp } : null; }
+      if (t.kind === 'payment') { const r = (this.state.payments || []).find((x) => x.id === t.id); return r ? { kind: 'payment', item: r } : null; }
       return null;
     }
     doDelete() {
@@ -609,6 +620,7 @@
       if (info.kind === 'photo') { this.commit('photos', this.state.photos.filter((x) => x.id !== id), 'Photo supprimée. Personne n’a rien vu.'); this.store.removePhotoFile(info.item); }
       if (info.kind === 'quote') this.commit('quotes', this.state.quotes.filter((x) => x.id !== id), 'Dinguerie effacée. Personne n’a rien dit.');
       if (info.kind === 'expense') this.commit('expenses', this.state.expenses.filter((x) => x.id !== id), 'Dépense supprimée.');
+      if (info.kind === 'payment') this.commit('payments', (this.state.payments || []).filter((x) => x.id !== id), 'Remboursement annulé. La dette revient dans les comptes.');
       if (info.kind === 'spot') { this.commit('spots', this.state.spots.filter((x) => x.id !== id), 'Adresse retirée.'); this.setState({ selected: 'home' }); }
       this.closeSheet();
     }
@@ -1181,11 +1193,12 @@
             <button onClick=${() => this.toggleEvent(x)} aria-pressed=${voted} style=${'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (voted ? 'var(--pri)' : 'var(--prisoft)') + ';color:' + (voted ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 18, 2.4)}${voted ? 'Tu es chaud' : 'Je suis chaud'} · ${(x.votes || []).length}</button>
           </article>`;
         }
-        const forList = x.for || names, mine = forList.includes(me);
+        const forList = x.shares && Object.keys(x.shares).length ? Object.keys(x.shares) : (x.for || names);
+        const myPart = x.shares && x.shares[me] != null ? Number(x.shares[me]) || 0 : forList.includes(me) ? x.amount / (forList.length || 1) : 0;
         return html`<button key=${x.id} className="qg-item" onClick=${() => this.go('tricount')} style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:22px;border:0;background:var(--bg2);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
           <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--acc)')}>${Ico(I.euro, 24)}</span>
           <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:14px;font-weight:700">${(x.payer === me ? 'Tu as ajouté' : x.payer + ' a ajouté') + ' « ' + x.label + ' »'}</span><span style="font-size:13px;color:var(--ink2)">${this.eur(x.amount)} pour ${forList.length === names.length ? 'toute la bande' : forList.length + ' personnes'}</span></span>
-          <span style="flex:none;text-align:right;font-size:13px;font-weight:700;line-height:1.3;color:var(--pritext)">Ta part<br />${mine ? this.eur(x.amount / (forList.length || 1)) : '0,00 €'}</span>
+          <span style="flex:none;text-align:right;font-size:13px;font-weight:700;line-height:1.3;color:var(--pritext)">Ta part<br />${this.eur(myPart)}</span>
         </button>`;
       });
 
@@ -1348,19 +1361,28 @@
       const st = this.state, p = st.pub, me = st.me, meAv = this.av(this.meP(), me);
       const names = st.people.filter((x) => x.status !== 'absent').map((x) => x.name);
       const forWho = p.forWho || names, author = p.author || me, payer = p.payer || me;
-      const amt = parseFloat(String(p.amount).replace(/\s/g, '').replace(',', '.'));
       const days = this.dayList();
+      const xnames = this.expenseNames(p), sp = QL.split(p.amount, forWho, p.custom, xnames);
+      const setCustom = (n, v) => { const c = Object.assign({}, p.custom); if (v == null) delete c[n]; else c[n] = v; return c; };
+      let splitText = '', splitColor = 'var(--ink2)';
+      const shareVals = sp.inc.map((n) => sp.shareC[n]), lo = Math.min.apply(null, shareVals.concat([Infinity])), hi = Math.max.apply(null, shareVals.concat([0]));
+      if (!sp.A) splitText = 'Tape le montant, il se partage tout seul.';
+      else if (!sp.inc.length) { splitText = 'Coche au moins une personne.'; splitColor = 'var(--acctext)'; }
+      else if (sp.diff > 0) { splitText = 'Il manque ' + this.eur(sp.diff / 100) + ' dans la répartition.'; splitColor = 'var(--acctext)'; }
+      else if (sp.diff < 0) { splitText = 'Il y a ' + this.eur(-sp.diff / 100) + ' de trop dans la répartition.'; splitColor = 'var(--acctext)'; }
+      else if (sp.lockedN.length) splitText = 'Ajusté pour ' + this.listJoin(sp.lockedN) + ', le reste est réparti entre les autres.';
+      else splitText = 'Parts égales' + NB + ': ' + this.eur(lo / 100) + ' chacun' + (hi !== lo ? ', à un centime près.' : '.');
       const chipRow = (list, cur, onPick, label) => html`<div role="radiogroup" aria-label=${label} style="display:flex;flex-wrap:wrap;gap:8px">${list.map(([val, lab]) => html`<button key=${val} role="radio" aria-checked=${cur === val} onClick=${() => onPick(val)} style=${S.chip(cur === val)}>${lab}</button>`)}</div>`;
       const field = (label, value, onInput, placeholder, extra) => html`<label style=${S.field}>${label}<input value=${value} onInput=${onInput} placeholder=${placeholder} style=${S.line + (extra || '')} /></label>`;
       return html`<${React.Fragment}>
         <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
           <button onClick=${() => this.setState({ screen: st.prev && st.prev !== 'publier' ? st.prev : 'accueil' })} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px"><h1 style=${S.h1}>Nouvelle publication</h1><span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.pen, 24)}</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px"><h1 style=${S.h1}>${p.editId ? 'Modifier la dépense' : 'Nouvelle publication'}</h1><span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.pen, 24)}</span></div>
         </div>
         <div style="min-height:calc(100svh - 140px);box-sizing:border-box;display:flex;flex-direction:column;gap:22px;padding:var(--sheetpad) 20px calc(32px + env(safe-area-inset-bottom));background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
-          <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Tu publies quoi${NB}?</span>
+          ${!p.editId && html`<div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Tu publies quoi${NB}?</span>
             <div role="radiogroup" aria-label="Type de publication" style="display:flex;flex-wrap:wrap;gap:8px">${[['photo', 'Photo'], ['quote', 'Dinguerie'], ['expense', 'Dépense'], ['idea', 'Idée']].map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${p.type === k} onClick=${() => this.setPub({ type: k })} style=${S.chip(p.type === k, true) + ';min-height:44px;padding:0 16px'}>${l}</button>`)}</div>
-          </div>
+          </div>`}
           ${p.type === 'photo' && html`<${React.Fragment}>
             <input ref=${this.fileRef} type="file" accept="image/*" multiple onChange=${(e) => { const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)).map((f) => ({ file: f, url: URL.createObjectURL(f) })); e.target.value = ''; this.setPub({ files: p.files.concat(files) }); }} style="display:none" />
             ${p.files.length ? html`<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
@@ -1385,10 +1407,20 @@
               ${field('Pour quoi', p.label, (e) => this.setPub({ label: e.target.value }), 'Courses raclette', ';min-width:0')}
               <label style=${S.field}>Montant<span style="display:flex;align-items:center;border-bottom:1.5px solid var(--line)"><input value=${p.amount} onInput=${(e) => this.setPub({ amount: e.target.value })} inputMode="decimal" placeholder="0,00" style="flex:1;min-width:0;min-height:44px;border:0;background:transparent;font:inherit;font-size:16px;font-weight:700;color:var(--ink);padding:0;outline:none" /><span style="font-size:16px;font-weight:700;color:var(--ink)">€</span></span></label>
             </div>
-            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Payé par</span>${chipRow(names.map((n) => [n, n]), payer, (v) => this.setPub({ payer: v }), 'Qui a payé')}</div>
-            <div style="display:flex;flex-direction:column;gap:10px">
-              <span style=${S.label + ';display:flex;justify-content:space-between'}><span>Pour qui</span><span>${forWho.length} · ${amt > 0 && forWho.length ? this.eur(amt / forWho.length) : '0,00 €'} chacun</span></span>
-              <div role="group" aria-label="Pour qui" style="display:flex;flex-wrap:wrap;gap:8px">${names.map((n) => { const on = forWho.includes(n); return html`<button key=${n} aria-pressed=${on} onClick=${() => this.setPub({ forWho: on ? forWho.filter((x) => x !== n) : forWho.concat(n) })} style=${S.chip(on)}>${n}</button>`; })}</div>
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Payé par</span>${chipRow(xnames.map((n) => [n, n === me ? n + ' (toi)' : n]), payer, (v) => this.setPub({ payer: v }), 'Qui a payé')}</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px"><span style=${S.label}>Pour qui, et combien</span>${Object.keys(p.custom || {}).length > 0 && html`<button onClick=${() => this.setPub({ custom: {} })} style="min-height:44px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:13px;font-weight:700;cursor:pointer">Tout à parts égales</button>`}</div>
+              <div role="group" aria-label="Répartition" style="display:flex;flex-direction:column;gap:4px">
+                ${xnames.map((n) => {
+                  const on = forWho.includes(n), typed = on && p.custom && p.custom[n] != null, locked = typed && String(p.custom[n]).trim() !== '', c = sp.shareC[n] || 0;
+                  return html`<div key=${n} style=${'display:flex;align-items:center;gap:6px;min-height:52px;padding:2px 4px 2px 8px;border-radius:14px;background:' + (on ? 'var(--bg2)' : 'transparent')}>
+                    <button onClick=${() => this.setPub({ forWho: on ? forWho.filter((x) => x !== n) : forWho.concat(n), custom: on ? setCustom(n, null) : p.custom })} aria-pressed=${on} style=${'flex:1;min-width:0;min-height:44px;padding:0;border:0;background:transparent;display:flex;align-items:center;gap:10px;text-align:left;font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:' + (on ? 'var(--ink)' : 'var(--ink3)')}><span aria-hidden="true" style=${'width:22px;height:22px;flex:none;box-sizing:border-box;border-radius:7px;display:grid;place-items:center;color:#ffffff;border:2px solid ' + (on ? 'var(--pri)' : 'var(--ink3)') + ';background:' + (on ? 'var(--pri)' : 'transparent')}>${on && Ico(I.check, 12, 3.6)}</span>${n === me ? n + ' (toi)' : n}</button>
+                    ${locked && html`<button onClick=${() => this.setPub({ custom: setCustom(n, null) })} aria-label=${'Remettre ' + n + ' à part égale'} style="width:36px;height:44px;flex:none;border:0;border-radius:10px;background:transparent;color:var(--pritext);display:grid;place-items:center;cursor:pointer">${Ico(I.replay, 18, 2.2)}</button>`}
+                    ${on && html`<label style=${'display:flex;align-items:center;gap:4px;width:108px;height:44px;flex:none;padding:0 10px;box-sizing:border-box;border-radius:11px;background:var(--card);border:1.5px solid ' + (locked ? 'var(--pri)' : 'var(--line)')}><input value=${typed ? p.custom[n] : (sp.A ? this.num(c) : '')} onInput=${(e) => this.setPub({ custom: setCustom(n, e.target.value) })} onFocus=${(e) => { try { e.target.select(); } catch (x) { /* rien */ } }} inputMode="decimal" placeholder="0,00" aria-label=${'Part de ' + n + ', en euros'} style=${'flex:1;min-width:0;border:0;background:transparent;text-align:right;font:inherit;font-size:15px;padding:0;outline:none;font-variant-numeric:tabular-nums;font-weight:' + (locked ? 800 : 600) + ';color:' + (locked ? 'var(--ink)' : 'var(--ink2)')} /><span style="font-size:14px;font-weight:700;color:var(--ink2)">€</span></label>`}
+                  </div>`;
+                })}
+              </div>
+              <p style=${'margin:0;font-size:13px;font-weight:600;line-height:1.4;color:' + splitColor}>${splitText}</p>
             </div>
           <//>`}
           ${p.type === 'idea' && html`<${React.Fragment}>
@@ -1400,33 +1432,55 @@
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
             ${p.error && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${p.error}</p>`}
             <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:var(--bg2)">${Av(meAv, 36, 15)}<span style="font-size:14px;line-height:1.35"><span style="color:var(--ink2)">Publié au nom de</span> <strong>${me}</strong></span></div>
-            <button onClick=${() => { if (!st.busy) this.publish(); }} disabled=${st.busy} style=${S.cta + ';min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32);opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? 'Envoi en cours…' : { photo: 'Publier', quote: 'Afficher au mur', expense: 'Ajouter la dépense', idea: 'Proposer l’idée' }[p.type]}</button>
+            <button onClick=${() => { if (!st.busy) this.publish(); }} disabled=${st.busy} style=${S.cta + ';min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32);opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? 'Envoi en cours…' : (p.editId ? 'Enregistrer la dépense' : { photo: 'Publier', quote: 'Afficher au mur', expense: 'Ajouter la dépense', idea: 'Proposer l’idée' }[p.type])}</button>
           </div>
         </div>
       <//>`;
     }
 
     // ---------------------------------------------------------------- tricount
-    split() {
-      const st = this.state, paid = {}, owed = {};
-      st.people.forEach((p) => { paid[p.name] = 0; owed[p.name] = 0; });
-      let total = 0;
-      st.expenses.forEach((e) => {
-        const forList = (e.for && e.for.length ? e.for : st.people.filter((p) => p.status !== 'absent').map((p) => p.name));
-        total += e.amount; paid[e.payer] = (paid[e.payer] || 0) + e.amount;
-        forList.forEach((n) => { owed[n] = (owed[n] || 0) + e.amount / forList.length; });
-      });
-      const names = Array.from(new Set(Object.keys(paid).concat(Object.keys(owed))));
-      const net = names.map((n) => ({ n, v: Math.round(((paid[n] || 0) - (owed[n] || 0)) * 100) }));
-      const cred = net.filter((b) => b.v > 0).sort((a, b) => b.v - a.v), debt = net.filter((b) => b.v < 0).map((b) => ({ n: b.n, v: -b.v })).sort((a, b) => b.v - a.v);
-      const tr = []; let i = 0, j = 0;
-      while (i < debt.length && j < cred.length) { const a = Math.min(debt[i].v, cred[j].v); if (a > 2) tr.push({ from: debt[i].n, to: cred[j].n, amount: a / 100 }); debt[i].v -= a; cred[j].v -= a; if (debt[i].v <= 0) i++; if (cred[j].v <= 0) j++; }
-      return { total, paid, owed, tr };
+    // Personnes qui comptent dans les comptes : la bande présente, plus toute personne déjà
+    // citée dans une dépense ou un remboursement (même passée « absente » depuis).
+    triNames() {
+      const st = this.state, involved = new Set();
+      st.expenses.forEach((e) => { involved.add(e.payer); (e.for || []).forEach((n) => involved.add(n)); Object.keys(e.shares || {}).forEach((n) => involved.add(n)); });
+      (st.payments || []).forEach((r) => { involved.add(r.from); involved.add(r.to); });
+      return st.people.filter((p) => p.status !== 'absent' || involved.has(p.name)).map((p) => p.name);
+    }
+    num(c) { return (Math.round(c) / 100).toFixed(2).replace('.', ','); }
+    // Pour une dépense : la bande présente, plus les personnes déjà dans la dépense modifiée.
+    expenseNames(p) {
+      const st = this.state, base = st.people.filter((x) => x.status !== 'absent').map((x) => x.name);
+      const old = p.editId ? st.expenses.find((x) => x.id === p.editId) : null;
+      return QL.uniq(base.concat(old ? (old.for || []).concat(Object.keys(old.shares || {})) : []));
+    }
+    editExpense(id) {
+      const e = this.state.expenses.find((x) => x.id === id); if (!e) return this.closeSheet();
+      const forWho = e.shares && Object.keys(e.shares).length ? Object.keys(e.shares) : (e.for && e.for.length ? e.for.slice() : this.state.people.filter((p) => p.status !== 'absent').map((p) => p.name));
+      this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'expense', editId: id, label: e.label, amount: this.num(Math.round(e.amount * 100)), payer: e.payer, forWho, custom: QL.customFromShares(e.shares, (c) => this.num(c)) }) });
+    }
+    openPay(from, to, c) {
+      this.setState({ payDraft: { from, to, due: c || 0, amount: c ? this.num(c) : '', method: 'Virement', manual: !c }, payError: '' });
+      this.openSheet('pay', null);
+    }
+    setPay(patch) { this.setState((s) => ({ payDraft: Object.assign({}, s.payDraft, patch), payError: '' })); }
+    savePay() {
+      const st = this.state, d = st.payDraft; if (!d) return;
+      const c = QL.cents(d.amount);
+      if (!(c > 0)) return this.setState({ payError: 'Il manque le montant.' });
+      if (!d.from || !d.to || d.from === d.to) return this.setState({ payError: 'Choisis deux personnes différentes.' });
+      const r = { id: this.uid('r'), from: d.from, to: d.to, amount: c / 100, method: d.method, by: st.me || '', createdAt: Date.now() };
+      this.commit('payments', (st.payments || []).concat(r), d.due && c < d.due ? 'Remboursement partiel enregistré. Il reste ' + this.eur((d.due - c) / 100) + '.' : 'Remboursement enregistré. Les comptes sont à jour.');
+      this.closeSheet();
     }
     renderTricount(t) {
-      const st = this.state, me = st.me, sp = this.split();
-      const myNet = (sp.paid[me] || 0) - (sp.owed[me] || 0);
-      const names = st.people.filter((p) => p.status !== 'absent').map((p) => p.name);
+      const st = this.state, me = st.me, names = this.triNames();
+      const td = QL.triData(names, st.expenses, st.payments || []);
+      const myNet = td.bal[me] || 0, even = Math.abs(myNet) < 0.03;
+      const active = st.people.filter((p) => p.status !== 'absent').map((p) => p.name);
+      const pays = (st.payments || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const forLabel = (e) => { const sh = e.shares ? Object.keys(e.shares) : []; if (sh.length) return sh.length + (sh.length > 1 ? ' personnes' : ' personne') + ', parts ajustées'; const f = e.for || []; return !f.length || f.length === active.length ? 'toute la bande' : f.length + (f.length > 1 ? ' personnes' : ' personne'); };
+      const duo = (a, b) => html`<span aria-hidden="true" style="display:flex;flex:none">${Av(this.av(this.pName(a), a), 38, 15, 'border:2px solid var(--card)')}<span style="margin-left:-10px">${Av(this.av(this.pName(b), b), 38, 15, 'border:2px solid var(--card)')}</span></span>`;
       return html`<${React.Fragment}>
         <div style="padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
           <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Les comptes</h1><p style=${S.sub}>Qui doit quoi, sans se fâcher.</p></div>
@@ -1435,32 +1489,40 @@
         <div style="min-height:70vh;display:flex;flex-direction:column;gap:28px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
           <div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#3f51e6;color:#ffffff;display:flex;flex-direction:column;gap:16px;box-shadow:0 16px 32px rgba(63,81,230,.28)">
             <span aria-hidden="true" style="position:absolute;right:-50px;top:-60px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
-            <div style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600;color:#eef0ff">Total du week-end</span><span style="font-size:38px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">${this.eur(sp.total)}</span></div>
+            <div style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:14px;font-weight:600;color:#eef0ff">Total du week-end</span><span style="font-size:38px;font-weight:800;letter-spacing:-0.03em;font-variant-numeric:tabular-nums">${this.eur(td.total)}</span></div>
             <div style="position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Ta part</span><span style="font-size:18px;font-weight:800">${this.eur(sp.owed[me] || 0)}</span></div>
-              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Tu as payé</span><span style="font-size:18px;font-weight:800">${this.eur(sp.paid[me] || 0)}</span></div>
+              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Ta part</span><span style="font-size:18px;font-weight:800;font-variant-numeric:tabular-nums">${this.eur(td.owed[me] || 0)}</span></div>
+              <div style="padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.14);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;font-weight:600;color:#eef0ff">Tu as payé</span><span style="font-size:18px;font-weight:800;font-variant-numeric:tabular-nums">${this.eur(td.paid[me] || 0)}</span></div>
             </div>
-            <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:18px;background:#ffffff;color:#151a3b"><span style="font-size:14px;font-weight:600">${myNet >= 0 ? 'On te doit' : 'Tu dois'}</span><span style=${'font-size:18px;font-weight:800;color:' + (myNet >= 0 ? '#3f51e6' : '#c81e5c')}>${this.eur(Math.abs(myNet))}</span></div>
+            <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:18px;background:#ffffff;color:#151a3b"><span style="font-size:14px;font-weight:600">${even ? 'Tu es à jour' : myNet >= 0 ? 'On te doit' : 'Tu dois'}</span><span style=${'font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;color:' + (even ? '#151a3b' : myNet >= 0 ? '#3f51e6' : '#c81e5c')}>${this.eur(Math.abs(myNet))}</span></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:12px">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Qui rembourse qui</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${sp.tr.length} virement${sp.tr.length > 1 ? 's' : ''}</span></div>
-            ${sp.tr.map((x, i) => { const mine = x.from === me || x.to === me; return html`<div key=${i} style=${'display:flex;align-items:center;gap:12px;min-height:68px;box-sizing:border-box;padding:12px 14px;border-radius:22px;background:' + (mine ? 'var(--card)' : 'var(--bg2)') + ';border:1px solid ' + (mine ? 'var(--line)' : 'transparent')}>
-              <span aria-hidden="true" style="display:flex;flex:none">${Av(this.av(this.pName(x.from), x.from), 38, 15, 'border:2px solid var(--card)')}<span style="margin-left:-10px">${Av(this.av(this.pName(x.to), x.to), 38, 15, 'border:2px solid var(--card)')}</span></span>
-              <span style="flex:1;min-width:0;font-size:14px;line-height:1.35">${x.from === me
-                ? html`<strong>Tu</strong> <span style="color:var(--ink2)">dois à</span> <strong>${x.to}</strong>`
-                : x.to === me
-                  ? html`<strong>${x.from}</strong> <span style="color:var(--ink2)">te doit</span>`
-                  : html`<strong>${x.from}</strong> <span style="color:var(--ink2)">doit à</span> <strong>${x.to}</strong>`}</span>
-              <span style=${'flex:none;font-size:16px;font-weight:800;color:' + (x.to === me ? 'var(--pritext)' : x.from === me ? 'var(--acctext)' : 'var(--ink)')}>${this.eur(x.amount)}</span>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Qui rembourse qui</h2><button onClick=${() => this.openPay(me, names.find((n) => n !== me) || '', 0)} style="min-height:44px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:700;cursor:pointer">Autre remboursement</button></div>
+            ${td.transfers.map((x) => { const mine = x.from === me || x.to === me; return html`<div key=${x.from + '>' + x.to} style=${'display:flex;align-items:center;gap:12px;min-height:68px;box-sizing:border-box;padding:10px 10px 10px 14px;border-radius:22px;background:' + (mine ? 'var(--card)' : 'var(--bg2)') + ';border:1px solid ' + (mine ? 'var(--line)' : 'transparent')}>
+              ${duo(x.from, x.to)}
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3">
+                <span style="font-size:14px">${x.from === me ? html`<strong>Tu</strong> <span style="color:var(--ink2)">dois à</span> <strong>${x.to}</strong>` : x.to === me ? html`<strong>${x.from}</strong> <span style="color:var(--ink2)">te doit</span>` : html`<strong>${x.from}</strong> <span style="color:var(--ink2)">doit à</span> <strong>${x.to}</strong>`}</span>
+                <span style=${'font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;color:' + (x.to === me ? 'var(--pritext)' : x.from === me ? 'var(--acctext)' : 'var(--ink)')}>${this.eur(x.c / 100)}</span>
+              </span>
+              <button onClick=${() => this.openPay(x.from, x.to, x.c)} aria-label=${'Enregistrer le remboursement de ' + x.from + ' à ' + x.to} style=${'flex:none;min-height:44px;padding:0 12px;border-radius:12px;border:0;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:' + (x.from === me ? 'var(--pri)' : 'var(--prisoft)') + ';color:' + (x.from === me ? '#ffffff' : 'var(--pritext)')}>${x.from === me ? 'Rembourser' : x.to === me ? 'J’ai reçu' : 'C’est réglé'}</button>
             </div>`; })}
-            ${!sp.tr.length && html`<p style="margin:0;padding:20px;border-radius:20px;background:var(--bg2);text-align:center;font-size:15px;color:var(--ink2)">${st.expenses.length ? 'Tout le monde est à jour. Miracle.' : 'Aucune dépense pour l’instant. Profitez-en.'}</p>`}
+            ${!td.transfers.length && html`<p style="margin:0;padding:20px;border-radius:20px;background:var(--bg2);text-align:center;font-size:15px;color:var(--ink2)">${st.expenses.length ? 'Tout le monde est à jour. Miracle.' : 'Aucune dépense pour l’instant. Profitez-en.'}</p>`}
           </div>
+          ${pays.length > 0 && html`<div style="display:flex;flex-direction:column;gap:12px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Déjà remboursé</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${this.eur(pays.reduce((a, r) => a + (Number(r.amount) || 0), 0))}</span></div>
+            ${pays.map((r) => html`<div key=${r.id} style="display:flex;align-items:center;gap:12px;min-height:64px;box-sizing:border-box;padding:10px 4px 10px 12px;border-radius:22px;border:1.5px dashed var(--line)">
+              <span aria-hidden="true" style=${S.tile('var(--prisoft)', 'var(--pritext)', 42) + ';border-radius:14px'}>${Ico(I.check, 20, 2.6)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:14px;font-weight:700">${r.from === me ? 'Tu as remboursé ' + r.to : r.to === me ? r.from + ' t’a remboursé' : r.from + ' a remboursé ' + r.to}</span><span style="font-size:12px;color:var(--ink2)">${(r.method || 'Remboursement') + ' · ' + this.ago(r.createdAt)}</span></span>
+              <span style="flex:none;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums">${this.eur(r.amount)}</span>
+              <button onClick=${() => this.openSheet('actions', { kind: 'payment', id: r.id })} aria-label=${'Options du remboursement de ' + r.from + ' à ' + r.to} style=${S.icoBtn + ';width:40px;border-radius:12px'}>${Dots()}</button>
+            </div>`)}
+          </div>`}
           <div style="display:flex;flex-direction:column;gap:12px">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Les dépenses</h2><button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'expense' }) })} style="min-height:36px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:700;cursor:pointer">Ajouter</button></div>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Les dépenses</h2><button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'expense' }) })} style="min-height:44px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:700;cursor:pointer">Ajouter</button></div>
             ${st.expenses.slice().sort((a, b) => (b.at || 0) - (a.at || 0)).map((e) => html`<div key=${e.id} style="display:flex;align-items:center;gap:12px;min-height:72px;box-sizing:border-box;padding:12px 4px 12px 12px;border-radius:22px;background:var(--bg2)">
               <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--acc)', 46)}>${Ico(I.euro, 22)}</span>
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:15px;font-weight:700">${e.label}</span><span style="font-size:13px;color:var(--ink2)">Payé par ${e.payer === me ? 'toi' : e.payer} · pour ${(e.for || []).length === names.length || !(e.for || []).length ? 'toute la bande' : e.for.length + ' personnes'}</span></span>
-              <span style="flex:none;font-size:15px;font-weight:800">${this.eur(e.amount)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:15px;font-weight:700">${e.label}</span><span style="font-size:13px;color:var(--ink2)">Payé par ${e.payer === me ? 'toi' : e.payer} · pour ${forLabel(e)}</span></span>
+              <span style="flex:none;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums">${this.eur(e.amount)}</span>
               <button onClick=${() => this.openSheet('actions', { kind: 'expense', id: e.id })} aria-label=${'Options de la dépense ' + e.label} style=${S.icoBtn + ';width:40px;border-radius:12px'}>${Dots()}</button>
             </div>`)}
           </div>
@@ -1711,27 +1773,53 @@
           ${d.id && html`<button onClick=${() => this.removeEvent()} style=${'min-height:44px;border-radius:14px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (st.evConfirm ? '#d42a6a' : 'transparent') + ';color:' + (st.evConfirm ? '#ffffff' : 'var(--acctext)')}>${st.evConfirm ? 'Oui, retirer pour toute la bande' : 'Retirer du programme'}</button>`}
         <//>`;
       }
+      if (st.sheet === 'pay' && st.payDraft) {
+        const d = st.payDraft, names = this.triNames();
+        label = d.manual ? 'Enregistrer un remboursement' : d.from === me ? 'Rembourser' : d.to === me ? 'Tu as été remboursé' + NB + '?' : 'Enregistrer un remboursement';
+        const pick = (cur, key, aria) => html`<div role="radiogroup" aria-label=${aria} style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none">${names.map((n) => { const on = cur === n; return html`<button key=${n} role="radio" aria-checked=${on} onClick=${() => this.setPay({ [key]: n })} style=${S.chip(on, true) + ';flex:none'}>${n === me ? n + ' (toi)' : n}</button>`; })}</div>`;
+        body = html`<${React.Fragment}>
+          <h2 style="margin:0;font-size:20px;font-weight:800">${label}</h2>
+          ${d.manual ? html`<${React.Fragment}>
+            <div style="display:flex;flex-direction:column;gap:8px"><span style=${S.label}>Qui rembourse</span>${pick(d.from, 'from', 'Qui rembourse')}</div>
+            <div style="display:flex;flex-direction:column;gap:8px"><span style=${S.label}>À qui</span>${pick(d.to, 'to', 'À qui')}</div>
+          <//>` : html`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--bg2)">
+            <span aria-hidden="true" style="display:flex;flex:none">${Av(this.av(this.pName(d.from), d.from), 36, 14, 'border:2px solid var(--bg2)')}<span style="margin-left:-10px">${Av(this.av(this.pName(d.to), d.to), 36, 14, 'border:2px solid var(--bg2)')}</span></span>
+            <span style="font-size:15px;font-weight:600;line-height:1.35">${d.from === me ? 'Tu rembourses ' + d.to : d.to === me ? d.from + ' te rembourse' : d.from + ' rembourse ' + d.to}</span>
+          </div>`}
+          <label style="display:flex;align-items:center;gap:12px;min-height:60px;padding:0 16px;border-radius:16px;background:var(--bg2);font-size:15px;font-weight:600;color:var(--ink2)">Montant
+            <span style="margin-left:auto;display:flex;align-items:center;gap:4px"><input value=${d.amount} onInput=${(e) => this.setPay({ amount: e.target.value })} onFocus=${(e) => { try { e.target.select(); } catch (x) { /* rien */ } }} inputMode="decimal" placeholder="0,00" aria-label="Montant remboursé, en euros" style="width:120px;min-height:44px;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:22px;font-weight:800;text-align:right;outline:none;font-variant-numeric:tabular-nums" /><span style="font-size:20px;font-weight:800;color:var(--ink)">€</span></span>
+          </label>
+          ${!d.manual && d.due > 0 && html`<p style="margin:-8px 0 0;font-size:13px;color:var(--ink2)">Dû en tout${NB}: ${this.eur(d.due / 100)}. Un remboursement en partie marche aussi.</p>`}
+          <div style="display:flex;flex-direction:column;gap:8px"><span style=${S.label}>Comment</span>
+            <div role="radiogroup" aria-label="Moyen de paiement" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${['Virement', 'Wero', 'Lydia', 'Espèces'].map((m) => { const on = d.method === m; return html`<button key=${m} role="radio" aria-checked=${on} onClick=${() => this.setPay({ method: m })} style=${'min-height:44px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:13px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (on ? '#ffffff' : 'var(--ink2)')}>${m}</button>`; })}</div>
+          </div>
+          ${st.payError && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${st.payError}</p>`}
+          <button onClick=${() => this.savePay()} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer le remboursement</button>
+          <button onClick=${() => this.closeSheet()} style="min-height:48px;border-radius:16px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Annuler</button>
+        <//>`;
+      }
       if (st.sheet === 'actions' && info) {
         const x = info.item;
-        const title = info.kind === 'photo' ? 'Photo de ' + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : x.name;
-        const sub = info.kind === 'photo' ? this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : 'Ajouté par ' + x.by;
+        const title = info.kind === 'photo' ? 'Photo de ' + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : info.kind === 'payment' ? x.from + ' → ' + x.to : x.name;
+        const sub = info.kind === 'photo' ? this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : info.kind === 'payment' ? this.eur(x.amount) + ' · ' + (x.method || 'Remboursement') + ' · ' + this.ago(x.createdAt) : 'Ajouté par ' + x.by;
         const opt = (lbl, icon, onClick, danger) => html`<button onClick=${onClick} style=${'display:flex;align-items:center;gap:14px;min-height:56px;padding:0 12px;border-radius:16px;border:0;font:inherit;text-align:left;font-size:15px;cursor:pointer;background:' + (danger ? 'var(--accsoft)' : 'transparent') + ';color:' + (danger ? 'var(--acctext)' : 'var(--ink)') + ';font-weight:' + (danger ? 700 : 600)}><span aria-hidden="true" style=${S.tile(danger ? 'var(--card)' : 'var(--prisoft)', danger ? '#d42a6a' : 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(icon, 20)}</span>${lbl}</button>`;
         body = html`<${React.Fragment}>
           <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${x.src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
           <div style="display:flex;flex-direction:column;gap:6px">
             ${info.kind === 'photo' && opt('Voir en grand', I.zoom, () => this.setState({ lightbox: x.src, lightboxOut: false, sheet: null, target: null, sheetOut: false }))}
             ${info.kind === 'quote' && opt(st.copied === 'quote' ? 'Phrase copiée' : 'Copier la phrase', I.copy, () => this.copy('« ' + x.text + ' » ' + x.author, 'quote'))}
-            ${opt(info.kind === 'expense' ? 'Supprimer la dépense' : info.kind === 'spot' ? 'Retirer de la carte' : 'Supprimer pour tout le monde', I.trash, () => this.openSheet('confirm'), true)}
+            ${info.kind === 'expense' && opt('Modifier la dépense', I.pen, () => this.editExpense(x.id))}
+            ${opt(info.kind === 'expense' ? 'Supprimer la dépense' : info.kind === 'payment' ? 'Annuler le remboursement' : info.kind === 'spot' ? 'Retirer de la carte' : 'Supprimer pour tout le monde', I.trash, () => this.openSheet('confirm'), true)}
           </div>
           <button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button>
         <//>`;
       }
       if (st.sheet === 'confirm' && info) {
         label = 'Confirmer la suppression';
-        const [ttl, txt] = info.kind === 'photo' ? ['Supprimer cette photo' + NB + '?', 'Elle disparaît du fil de toute la bande. Pas de retour en arrière possible.'] : info.kind === 'quote' ? ['Effacer cette dinguerie' + NB + '?', 'Elle disparaît du mur de toute la bande.'] : info.kind === 'expense' ? ['Supprimer cette dépense' + NB + '?', 'Les comptes de toute la bande sont recalculés.'] : ['Retirer cette adresse' + NB + '?', 'Elle disparaît de la carte de toute la bande.'];
+        const [ttl, txt] = info.kind === 'photo' ? ['Supprimer cette photo' + NB + '?', 'Elle disparaît du fil de toute la bande. Pas de retour en arrière possible.'] : info.kind === 'quote' ? ['Effacer cette dinguerie' + NB + '?', 'Elle disparaît du mur de toute la bande.'] : info.kind === 'expense' ? ['Supprimer cette dépense' + NB + '?', 'Les comptes de toute la bande sont recalculés.'] : info.kind === 'payment' ? ['Annuler ce remboursement' + NB + '?', 'La dette revient dans les comptes de toute la bande.'] : ['Retirer cette adresse' + NB + '?', 'Elle disparaît de la carte de toute la bande.'];
         body = html`<${React.Fragment}>
           <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 4px;text-align:center"><span aria-hidden="true" style="width:64px;height:64px;border-radius:50%;background:var(--accsoft);color:#d42a6a;display:grid;place-items:center">${Ico(I.trash, 30)}</span><h2 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-0.01em">${ttl}</h2><p style="margin:0;max-width:30ch;font-size:15px;line-height:1.45;color:var(--ink2)">${txt}</p></div>
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button><button onClick=${() => this.doDelete()} style="min-height:54px;border-radius:18px;border:0;background:#d42a6a;color:#ffffff;font:inherit;font-weight:700;font-size:16px;cursor:pointer">Oui, supprimer</button></div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button><button onClick=${() => this.doDelete()} style="min-height:54px;border-radius:18px;border:0;background:#d42a6a;color:#ffffff;font:inherit;font-weight:700;font-size:16px;cursor:pointer">${info.kind === 'payment' ? 'Oui, annuler' : 'Oui, supprimer'}</button></div>
         <//>`;
       }
       // Pendant l'animation de sortie, l'élément visé a parfois déjà disparu (suppression) :

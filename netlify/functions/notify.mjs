@@ -59,11 +59,13 @@ export default async (req) => {
       const body = '« ' + cut(first.text, 100) + ' » ' + (first.author || '');
       stats = await sendToBand((p) => p === first.by ? null : { title: 'Nouvelle dinguerie', body, tag: 'dinguerie-' + first.id });
     } else {
-      const forWho = Array.isArray(first.for) ? first.for : [];
-      const part = forWho.length ? Number(first.amount || 0) / forWho.length : 0;
+      // Parts ajustées (shares) si elles existent, sinon parts égales entre les personnes cochées.
+      const shares = first.shares && typeof first.shares === 'object' ? first.shares : null;
+      const forWho = shares ? Object.keys(shares) : Array.isArray(first.for) ? first.for : [];
+      const part = (p) => shares ? Number(shares[p] || 0) : (forWho.length ? Number(first.amount || 0) / forWho.length : 0);
       stats = await sendToBand((p) => (p === first.payer || !forWho.includes(p)) ? null : {
         title: 'Tricount',
-        body: (first.payer || 'Quelqu’un') + ' a ajouté « ' + cut(first.label, 50) + ' » · ta part ' + eur(part),
+        body: (first.payer || 'Quelqu’un') + ' a ajouté « ' + cut(first.label, 50) + ' » · ta part ' + eur(part(p)),
         tag: 'depense-' + first.id
       });
     }
