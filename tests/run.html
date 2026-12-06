@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tests du QG</title>
+<meta name="robots" content="noindex">
+<style>body{font:15px system-ui,sans-serif;margin:24px;color:#151a3b}li.ko{color:#c81e5c;font-weight:700}li.ok{color:#0f7a5c}pre{white-space:pre-wrap}</style>
+</head>
+<body>
+<h1>Tests du QG</h1>
+<p id="summary">…</p>
+<ol id="list"></ol>
+<script>
+  // Mini-outil de test, sans dépendance : test(nom, fn), eq(a, b), ok(x).
+  window.QGTest = (function () {
+    const results = [];
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    return {
+      results,
+      test(name, fn) { try { fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, err: String((e && e.message) || e) }); } },
+      eq(a, b, msg) { if (!same(a, b)) throw new Error((msg ? msg + ' : ' : '') + 'attendu ' + JSON.stringify(b) + ', obtenu ' + JSON.stringify(a)); },
+      ok(x, msg) { if (!x) throw new Error(msg || 'condition fausse'); }
+    };
+  })();
+  window.addEventListener('error', (e) => { window.QGTest.results.push({ name: 'chargement', ok: false, err: e.message + ' (' + e.filename + ':' + e.lineno + ')' }); });
+</script>
+<script src="../qg-logic.js"></script>
+<script src="logic.test.js"></script>
+<script>
+  (function () {
+    const r = window.QGTest.results, ko = r.filter((x) => !x.ok);
+    document.getElementById('summary').textContent = (ko.length ? 'ÉCHEC' : 'OK') + ' : ' + (r.length - ko.length) + ' / ' + r.length + ' tests passent';
+    document.getElementById('list').innerHTML = r.map((x) => '<li class="' + (x.ok ? 'ok' : 'ko') + '">' + x.name + (x.ok ? '' : '<pre>' + x.err.replace(/</g, '&lt;') + '</pre>') + '</li>').join('');
+    document.title = (ko.length ? 'ÉCHEC' : 'OK') + ' ' + (r.length - ko.length) + '/' + r.length;
+  })();
+</script>
+</body>
+</html>
