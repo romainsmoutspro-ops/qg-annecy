@@ -150,17 +150,6 @@
       { id: 'i4', text: 'Resto savoyard, réservé pour dix', by: '', votes: [], at: 4 },
       { id: 'i5', text: 'Tournée des bars, quai Perrière', by: '', votes: [], at: 5 }
     ];
-    static SLOTS = { matin: ['09:30', 'Matin', 'bag'], midi: ['12:30', 'Midi', 'pot'], aprem: ['15:00', 'Après-midi', 'walk'], soir: ['19:30', 'Soir', 'cup'] };
-    static HINTS = {
-      first: { aprem: 'Les premiers arrivés posent les sacs.', soir: 'Premier soir : fondue ou raclette au QG ?' },
-      mid: {
-        matin: ['Marché de la vieille ville, croissants.', 'Ski au Semnoz pour les courageux ?'],
-        midi: ['Resto savoyard ? Réserver pour dix.', 'Restes de fromage, ou on ressort ?'],
-        aprem: ['Vieille ville, canaux et marché de Noël.', 'Luge, raquettes ou sieste stratégique.'],
-        soir: ['Vin chaud au marché de Noël ?', 'La grosse soirée. Une idée ?']
-      },
-      last: { matin: 'Rangement du QG. Tout le monde.', midi: 'Dernier repas ensemble avant la route.' }
-    };
     static CATS = { noel: 'Noël', balade: 'Vieille ville', restos: 'Savoyard', bars: 'Bars', vues: 'Lac & vues', neige: 'Neige' };
     static CAT_COLORS = { noel: '#d42a6a', balade: '#5a48d6', restos: '#e06b2a', bars: '#9c1b50', vues: '#1d5fc4', neige: '#3f51e6' };
     static SPOTS = [
@@ -182,7 +171,7 @@
       { id: 's2', cat: 'neige', name: 'La Clusaz', lat: 45.9045, lng: 6.4235, desc: 'Le vrai ski, pour ceux qui ont envie de se lever tôt.', time: '≈ 50 min en voiture' }
     ];
     static EMPTY_SPOT = { name: '', cat: 'restos', desc: '', addr: '' };
-    static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, idea: '', iday: '', imoment: 'soir', error: '' };
+    static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, idea: '', iday: '', itime: '', error: '' };
 
     constructor(props) {
       super(props);
@@ -201,14 +190,16 @@
       let ecran = null;
       try { ecran = new URLSearchParams(location.search).get('ecran'); } catch (e) { ecran = null; }
       this.startProfil = !!(me && ecran === 'profil');
+      // ?ecran=idee : ouvert depuis la notification « propose tes idées ».
+      this.startIdee = !!(me && ecran === 'idee');
       const ua = navigator.userAgent || '';
       this.isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       this.state = {
         now: Date.now(), synced: false, syncFailed: false,
-        people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [],
+        people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [], events: [], payments: [],
         me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
         base: this.load('base', App.BASE),
-        screen: this.startProfil ? 'profil' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
+        screen: this.startProfil ? 'profil' : this.startIdee ? 'programme' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
         sheet: null, target: null, lightbox: '', toast: '', busy: false,
         search: '', sort: 'recent', tab: 'tout', day: null,
         pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
@@ -216,7 +207,8 @@
         cat: 'all', selected: 'home', sOpen: false, sDraft: App.EMPTY_SPOT, sBusy: false, placing: false,
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
-        tuto: null, tutoBox: null
+        tuto: null, tutoBox: null,
+        evDraft: null, evError: '', evConfirm: false, pop: null
       };
     }
 
@@ -275,20 +267,27 @@
     fd(d, o) { return new Intl.DateTimeFormat('fr-FR', Object.assign({ timeZone: 'Europe/Paris' }, o)).format(d); }
     dayShort(d) { const w = this.fd(d, { weekday: 'short' }); return w.charAt(0).toUpperCase() + w.slice(1).replace('.', '') + '.'; }
     dayLabel(key) { const d = this.dayList().find((x) => x.key === key); return d ? this.dayShort(d.date) + ' ' + this.fd(d.date, { day: 'numeric' }) : ''; }
-    slotKeys(i, n) { return n === 1 ? ['matin', 'midi', 'aprem', 'soir'] : i === 0 ? ['aprem', 'soir'] : i === n - 1 ? ['matin', 'midi'] : ['matin', 'midi', 'aprem', 'soir']; }
     autoPhase() { const { start, end } = this.dates(), n = Date.now(); return n < start ? 'avant' : n < end ? 'live' : 'fini'; }
     phase() { return this.state.phaseOverride || this.apercu || this.autoPhase(); }
 
     // ---------- cycle de vie ----------
     componentDidMount() {
       // On retire ?ecran=… de l'adresse : un rechargement ramène ensuite à l'accueil.
-      if (this.startProfil) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* rien */ } }
+      if (this.startProfil || this.startIdee) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* rien */ } }
+      if (this.startIdee) this.openEvent(null, 'idea');
+      // Retour dans l'appli après 10 min : c'est une « nouvelle visite », les nouvelles idées s'ouvrent.
+      this.onVis = () => {
+        if (document.visibilityState === 'hidden') { this.hiddenAt = Date.now(); return; }
+        const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0; this.hiddenAt = 0;
+        if (away > 10 * 60000) { clearTimeout(this.popT); this.popT = setTimeout(() => { this.popTried = false; this.forceUpdate(); }, 2500); }
+      };
+      document.addEventListener('visibilitychange', this.onVis);
       this.installEvt = window.__qgInstall || null;
       this.onInstallable = (e) => { e.preventDefault(); this.installEvt = e; this.forceUpdate(); };
       this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.forceUpdate(); };
       window.addEventListener('beforeinstallprompt', this.onInstallable);
       window.addEventListener('appinstalled', this.onInstalled);
-      this.onKey = (e) => { if (e.key !== 'Escape') return; if (this.state.lightbox) this.closeLightbox(); else if (this.state.sheet) this.closeSheet(); else if (this.state.tuto != null) this.endTuto(''); };
+      this.onKey = (e) => { if (e.key !== 'Escape') return; if (this.state.lightbox) this.closeLightbox(); else if (this.state.sheet) this.closeSheet(); else if (this.state.tuto != null) this.endTuto(''); else if (this.state.pop && this.state.pop.open) this.closePop(false); };
       this.onViewport = () => this.measureTuto();
       window.addEventListener('resize', this.onViewport);
       window.addEventListener('scroll', this.onViewport, { passive: true });
@@ -309,7 +308,7 @@
       if (!this.pendingReload) return;
       const st = this.state, el = document.activeElement;
       const typing = !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || st.pop || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
+      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || (st.pop && st.pop.open) || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
       this.pendingReload = false;
       try { location.reload(); } catch (e) { /* rien */ }
     }
@@ -317,6 +316,7 @@
       clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT);
       this.clearAnim();
       window.removeEventListener('keydown', this.onKey);
+      document.removeEventListener('visibilitychange', this.onVis); clearTimeout(this.popT);
       window.removeEventListener('resize', this.onViewport);
       window.removeEventListener('scroll', this.onViewport);
       window.removeEventListener('beforeinstallprompt', this.onInstallable);
@@ -336,7 +336,9 @@
       this.applyChrome();
       this.runAnims();
       this.syncDemo();
+      if (this.progReady && this.state.synced && (prevState.ideas !== this.state.ideas || prevState.proposals !== this.state.proposals)) this.migrateProgramme();
       this.maybeTuto();
+      this.maybePop();
       this.measureTuto();
       if (this.pendingReload) this.tryReload();
     }
@@ -356,6 +358,8 @@
         if (this.state.notifOn && this.state.me) this.syncPush();
         if (this.store.migratedCount) this.flash('Ce que tu avais rempli avant est maintenant visible par toute la bande.');
         this.maybePlayPhaseAnim();
+        await this.migrateProgramme();
+        this.progReady = true; this.forceUpdate();
       } catch (e) {
         this.setState({ synced: false, syncFailed: true });
         this.flash('Connexion à la base impossible. Tes modifs ne seront pas partagées.');
@@ -578,8 +582,11 @@
         return this.finishPub('Dépense ajoutée. Les comptes sont à jour.');
       }
       if (!p.idea.trim()) return fail('Il manque ton idée.');
-      this.commit('ideas', s.ideas.concat({ id: this.uid('i'), text: p.idea.trim(), by: me, votes: [me], at: now, day: p.iday || '', moment: p.imoment || '' }));
-      return this.finishPub('Idée proposée. Que les votes commencent.');
+      if (!QL.timeOk(p.itime)) return fail('Il manque l’heure.');
+      const iday = p.iday || this.progDay();
+      this.commit('events', s.events.concat({ id: this.uid('ev'), day: iday, time: p.itime, title: p.idea.trim(), kind: 'idea', by: me, going: [], votes: [me], seen: [], createdAt: now }));
+      this.setState({ day: iday });
+      return this.finishPub('Idée ajoutée. Elle s’ouvrira chez les autres à leur prochaine visite.');
     }
     // Retour à l'écran d'où l'on vient (Tricount pour une dépense, Programme pour une idée), sinon au fil.
     finishPub(msg) {
@@ -611,24 +618,111 @@
       const me = this.state.me; if (!me) return;
       this.commit(kind, this.state[kind].map((x) => x.id !== id ? x : Object.assign({}, x, { [field]: (x[field] || []).includes(me) ? (x[field] || []).filter((n) => n !== me) : (x[field] || []).concat(me) })));
     }
-    openSlot(id) { const pr = this.state.proposals[id]; this.setState({ slotDraft: pr ? pr.title : '' }); this.openSheet('slot', { kind: 'slot', id }); }
-    submitSlot() {
-      const id = this.state.target && this.state.target.id, title = this.state.slotDraft.trim();
-      if (!id) return;
-      if (!title) return this.flash('Une idée, même mauvaise, c’est déjà une idée.');
-      const prev = this.state.proposals[id] || {};
-      this.commit('proposals', Object.assign({}, this.state.proposals, { [id]: { title, by: this.state.me, going: prev.going || [this.state.me] } }), 'Créneau rempli. La bande est prévenue.');
+    // ---------- programme : créneaux calés et idées à voter (type « events ») ----------
+    // Les créneaux (proposals) et idées (ideas) de la v1 deviennent des événements, une seule fois
+    // (identifiants fixes legacy-…, marqueur info « migration-programme »). Les anciennes lignes
+    // restent dans la base, en lecture seule : rien n'est perdu, et un téléphone resté sur
+    // l'ancienne version peut encore en ajouter, elles sont reprises au chargement suivant.
+    async migrateProgramme() {
+      if (this.migrating) return;
+      this.migrating = true;
+      try {
+        // On lit la base chargée (store), pas l'état de l'écran : juste après le chargement,
+        // celui-ci contient encore les valeurs par défaut (idées sans votes).
+        const S0 = (k) => this.store.snapshot(k), mark = S0('info').find((x) => x.id === 'migration-programme');
+        const { puts, marks } = QL.migrateProgram({ proposals: S0('proposals'), ideas: S0('ideas'), events: S0('events'), done: (mark && mark.done) || [], days: this.dayList().map((d) => d.key) });
+        if (!marks.length) return;
+        if (puts.length) await this.store.addIfMissing('events', puts);
+        if (!mark) await this.store.addIfMissing('info', [{ id: 'migration-programme', done: [] }]);
+        await this.store.patch('info', 'migration-programme', (d) => Object.assign({}, d, { done: QL.uniq((d.done || []).concat(marks)) }));
+        this.setState({ events: this.store.snapshot('events'), info: this.store.snapshot('info') });
+      } catch (e) { /* on réessaiera au prochain chargement */ } finally { this.migrating = false; }
+    }
+    progDay() {
+      const days = this.dayList(), today = this.dayKey(new Date(this.state.now)), d = this.state.day;
+      return d && days.some((x) => x.key === d) ? d : days.some((x) => x.key === today) ? today : days[0].key;
+    }
+    // Heure de début d'un événement (décembre : heure de Paris = UTC+1).
+    evTime(e) { const t = Date.parse(e.day + 'T' + (e.time || '00:00') + ':00+01:00'); return isFinite(t) ? t : 0; }
+    evIcon(title) {
+      const x = String(title || '').toLowerCase();
+      if (/raclette|fondue|resto|déj|dîner|diner|manger|brunch|repas|tartiflette/.test(x)) return 'pot';
+      if (/bar|vin|bière|biere|apéro|apero|soirée|soiree|verre/.test(x)) return 'cup';
+      if (/ski|luge|semnoz|clusaz|neige|raquette|montagne/.test(x)) return 'mountain';
+      if (/course|marché|marche|sac|valise/.test(x)) return 'bag';
+      if (/balade|vieille ville|canal|pont|visite|château|chateau|lac/.test(x)) return 'walk';
+      return 'clock';
+    }
+    listJoin(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1]; }
+    de(n) { return /^[aeiouyéèêh]/i.test(n) ? 'd’' + n : 'de ' + n; }
+    openEvent(e, kind) {
+      const d = e ? { id: e.id, title: e.title, day: e.day, time: e.time, kind: e.kind } : { id: null, title: '', day: this.progDay(), time: '', kind: kind || 'plan' };
+      this.setState({ evDraft: d, evError: '', evConfirm: false });
+      this.openSheet('event', null);
+    }
+    setEv(patch) { this.setState((s) => ({ evDraft: Object.assign({}, s.evDraft, patch), evError: '', evConfirm: false })); }
+    // Votes, « j'y vais » et « vu » : écriture locale immédiate, puis la base relit la ligne avant d'écrire.
+    async patchEvent(id, fn) {
+      try { const list = await this.store.patch('events', id, fn); if (list) this.setState({ events: list }); }
+      catch (e) { this.flash('Pas réussi à enregistrer. Vérifie ta connexion et réessaie.'); this.setState({ events: this.store.snapshot('events') }); }
+    }
+    toggleEvent(e) {
+      const me = this.state.me; if (!me) return;
+      const plan = e.kind === 'plan', field = plan ? 'going' : 'votes', on = !(e[field] || []).includes(me);
+      const fn = (x) => Object.assign({}, x, { [field]: QL.setMember(x[field], me, on) }, plan ? {} : { seen: QL.setMember(x.seen, me, true) });
+      this.setState((s) => ({ events: s.events.map((x) => x.id === e.id ? fn(x) : x) }));
+      this.patchEvent(e.id, fn);
+    }
+    saveEvent() {
+      const st = this.state, d = st.evDraft, me = st.me; if (!d) return;
+      const title = d.title.trim();
+      if (!title) return this.setState({ evError: 'Il manque le quoi.' });
+      if (!QL.timeOk(d.time)) return this.setState({ evError: 'Il manque l’heure.' });
+      if (d.id) {
+        const fn = (e) => {
+          const was = e.kind === 'idea' ? (e.votes || []) : (e.going || []);
+          return Object.assign({}, e, { title, day: d.day, time: d.time, kind: d.kind,
+            going: d.kind === 'plan' && e.kind !== 'plan' ? was.slice() : (e.going || []),
+            votes: d.kind === 'idea' && e.kind !== 'idea' ? was.slice() : (e.votes || []) });
+        };
+        this.setState((s) => ({ events: s.events.map((e) => e.id === d.id ? fn(e) : e), day: d.day }));
+        this.patchEvent(d.id, fn);
+        this.flash('Programme mis à jour.');
+      } else {
+        const idea = d.kind === 'idea';
+        const ev = { id: this.uid('ev'), day: d.day, time: d.time, title, kind: d.kind, by: me, going: idea ? [] : [me], votes: idea ? [me] : [], seen: [], createdAt: Date.now() };
+        this.commit('events', st.events.concat(ev), idea ? 'Idée ajoutée. Elle s’ouvrira chez les autres à leur prochaine visite.' : 'Ajouté au programme.');
+        this.setState({ day: d.day });
+      }
       this.closeSheet();
     }
-    clearSlot() {
-      const id = this.state.target && this.state.target.id; if (!id) return;
-      const next = Object.assign({}, this.state.proposals); delete next[id];
-      this.commit('proposals', next, 'Créneau libéré.'); this.closeSheet();
+    removeEvent() {
+      const d = this.state.evDraft; if (!d || !d.id) return;
+      if (!this.state.evConfirm) return this.setState({ evConfirm: true });
+      this.commit('events', this.state.events.filter((e) => e.id !== d.id), 'Retiré du programme.');
+      this.closeSheet();
     }
-    toggleGoing(id) {
-      const me = this.state.me, pr = this.state.proposals[id]; if (!pr || !me) return;
-      const going = pr.going || [];
-      this.commit('proposals', Object.assign({}, this.state.proposals, { [id]: Object.assign({}, pr, { going: going.includes(me) ? going.filter((n) => n !== me) : going.concat(me) }) }));
+
+    // ---------- nouvelles idées : elles s'ouvrent chez les autres à leur prochaine visite ----------
+    pendingIds() { return this.state.me ? QL.pendingIdeas(this.state.events, this.state.me) : []; }
+    maybePop() {
+      const st = this.state;
+      if (this.popTried || !this.progReady || !st.me || st.tuto != null || st.anim || st.sheet || (st.pop && st.pop.open) || this.phase() === 'fini' || !['accueil', 'programme'].includes(st.screen)) return;
+      this.popTried = true;
+      this.openPop();
+    }
+    openPop() { const q = this.pendingIds(); if (q.length) this.setState({ pop: { open: true, queue: q, i: 0, hot: 0 } }); }
+    answerPop(hot) {
+      const pp = this.state.pop, me = this.state.me; if (!pp || !me) return;
+      const id = pp.queue[pp.i]; if (!id) return;
+      const fn = (d) => QL.answerIdea(d, me, hot);
+      this.setState((s) => ({ events: s.events.map((e) => e.id === id ? fn(e) : e), pop: Object.assign({}, s.pop, { i: s.pop.i + 1, hot: s.pop.hot + (hot ? 1 : 0) }) }));
+      this.patchEvent(id, fn);
+    }
+    closePop(toProg) {
+      const pp = this.state.pop; if (!pp) return;
+      const first = toProg ? this.state.events.find((e) => e.id === pp.queue[0]) : null;
+      this.setState(Object.assign({ pop: Object.assign({}, pp, { open: false }) }, toProg ? { screen: 'programme', prev: this.state.screen, day: first ? first.day : this.state.day } : {}));
     }
 
     // ---------- carte (MapLibre + OpenFreeMap, sans clé) ----------
@@ -805,6 +899,7 @@
         ${showNav && this.renderNav()}
         ${this.renderSheet(t)}
         ${this.renderTuto()}
+        ${this.renderPop()}
         ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="Photo en grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} onClick=${(e) => { if (e.target === e.currentTarget) this.closeLightbox(); }} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.94);display:flex;align-items:center;justify-content:center;padding:20px">
           <img className=${st.lightboxOut ? 'qg-pop qg-pop--out' : 'qg-pop'} src=${st.lightbox} alt="Photo en grand" style="max-width:100%;max-height:82vh;border-radius:20px;object-fit:contain" />
           <button onClick=${() => this.closeLightbox()} aria-label="Fermer la photo" style="position:absolute;top:calc(18px + env(safe-area-inset-top));right:18px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button>
@@ -1008,7 +1103,7 @@
       const items = [];
       st.photos.forEach((p) => items.push({ kind: 'photo', item: p, at: p.at || 0, by: p.by }));
       st.quotes.forEach((q) => items.push({ kind: 'quote', item: q, at: q.at || 0, by: q.by || q.author }));
-      st.ideas.filter((i) => i.by).forEach((i) => items.push({ kind: 'idea', item: i, at: i.at || 0, by: i.by }));
+      st.events.filter((e) => e.kind === 'idea' && e.by).forEach((e) => items.push({ kind: 'idea', item: e, at: e.createdAt || 0, by: e.by }));
       const lastExp = st.expenses.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
       if (lastExp) items.push({ kind: 'expense', item: lastExp, at: lastExp.at || 0, by: lastExp.payer });
       const q = st.search.trim().toLowerCase();
@@ -1018,7 +1113,7 @@
         if (st.tab === 'programme' && it.kind !== 'idea' && it.kind !== 'expense') return false;
         if (!q) return true;
         const x = it.item;
-        return [x.caption, x.text, x.label, x.by, x.author, x.place, x.moment, x.payer].filter(Boolean).join(' ').toLowerCase().includes(q);
+        return [x.caption, x.text, x.title, x.label, x.by, x.author, x.place, x.moment, x.payer].filter(Boolean).join(' ').toLowerCase().includes(q);
       });
       const score = (it) => (it.item.likes || it.item.votes || []).length;
       filtered.sort((a, b) => st.sort === 'cultes' ? (score(b) - score(a)) || (b.at - a.at) : (b.at - a.at));
@@ -1041,16 +1136,16 @@
       const quotesByLikes = st.quotes.slice().sort((a, b) => (b.likes || []).length - (a.likes || []).length);
       const topQuote = quotesByLikes.length && (quotesByLikes[0].likes || []).length ? quotesByLikes[0].id : null;
       const days = this.dayList();
-      const slotsAll = [];
-      days.forEach((d, i) => this.slotKeys(i, days.length).forEach((k) => { const id = d.key + '-' + k, pr = st.proposals[id]; if (pr) slotsAll.push({ id, day: d, k, title: pr.title }); }));
+      const plans = QL.sortEvents(st.events.filter((e) => e.kind === 'plan'));
+      const upcoming = plans.filter((e) => this.evTime(e) >= st.now - 2 * 36e5);
       const highlightBg = ['#3f51e6', '#2563eb', '#d42a6a'];
-      const highlights = slotsAll.slice(0, 6);
+      const highlights = (phase === 'fini' || !upcoming.length ? plans : upcoming).slice(0, 6);
       const flakes = Array.from({ length: 12 }, (_, i) => ({ x: (i * 67 + 13) % 380, s: 3 + (i % 4), o: 0.45 + ((i * 7) % 5) / 10, dur: 5200 + ((i * 937) % 4000), dx: ((i * 29) % 41) - 20 }));
       const greet = phase === 'live' ? 'C’est le week-end, ' + (me || 'la bande') + NB + '!' : phase === 'fini' ? 'Ça y est, ' + (me || 'la bande') + '.' : 'Salut ' + (me || 'toi') + NB + '!';
       const greetSub = phase === 'live' ? 'Le QG est ouvert. Poste tout, on trie après.' : phase === 'fini' ? 'Le week-end est fini. Les souvenirs restent ici.' : 'Plus que ' + (cd.d + 1) + ' jours avant la première raclette.';
       const nowKey = this.dayKey(new Date(st.now));
       const liveIdx = Math.max(0, days.findIndex((d) => d.key === nowKey));
-      const nextLive = slotsAll.find((s) => s.day.key >= (days[liveIdx] || days[0]).key) || null;
+      const nextLive = plans.find((e) => this.evTime(e) >= st.now) || null;
       const totalLikes = st.photos.concat(st.quotes).reduce((a, x) => a + (x.likes || []).length, 0);
       const totalSpent = st.expenses.reduce((a, e) => a + (e.amount || 0), 0);
       const like = (kind, x) => {
@@ -1082,8 +1177,8 @@
           const voted = (x.votes || []).includes(me);
           return html`<article key=${x.id} className="qg-item" style=${S.card + ';padding:18px;display:flex;flex-direction:column;gap:14px'}>
             <div style="display:flex;align-items:flex-start;gap:12px"><span aria-hidden="true" style=${S.tile('var(--prisoft)', 'var(--pritext)')}>${Ico(I.bulb, 24)}</span>
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:13px;color:var(--ink2)"><strong style="color:var(--ink)">${x.by}</strong> propose une idée</span><span style="font-size:17px;font-weight:700;line-height:1.25">${x.text}</span><span style="font-size:13px;font-weight:500;color:var(--ink2)">${x.day ? this.dayLabel(x.day) + ' · ' + (App.SLOTS[x.moment] ? App.SLOTS[x.moment][1] : '') : this.ago(x.at)}</span></span></div>
-            <button onClick=${() => this.toggleIn('ideas', x.id, 'votes')} aria-pressed=${voted} style=${'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (voted ? 'var(--pri)' : 'var(--prisoft)') + ';color:' + (voted ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 18, 2.4)}${voted ? 'Tu es chaud' : 'Je suis chaud'} · ${(x.votes || []).length}</button>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:13px;color:var(--ink2)"><strong style="color:var(--ink)">${x.by}</strong> propose un créneau</span><span style="font-size:17px;font-weight:700;line-height:1.25">${x.title}</span><span style="font-size:13px;font-weight:500;color:var(--ink2)">${this.dayLabel(x.day) + ' · ' + this.fmtTime(x.time)}</span></span></div>
+            <button onClick=${() => this.toggleEvent(x)} aria-pressed=${voted} style=${'display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (voted ? 'var(--pri)' : 'var(--prisoft)') + ';color:' + (voted ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 18, 2.4)}${voted ? 'Tu es chaud' : 'Je suis chaud'} · ${(x.votes || []).length}</button>
           </article>`;
         }
         const forList = x.for || names, mine = forList.includes(me);
@@ -1129,6 +1224,7 @@
               </div>`)}
             </div>
           </div>
+          ${this.renderVotesBanner('20px 20px 0')}
           <div style="padding:24px 20px 0">
             ${phase === 'avant' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#3f51e6;color:#ffffff;display:flex;flex-direction:column;gap:14px;box-shadow:0 16px 32px rgba(63,81,230,.28)">
               <span aria-hidden="true" style="position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
@@ -1144,7 +1240,7 @@
             ${phase === 'live' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:linear-gradient(135deg,#d42a6a,#9c1b50);color:#ffffff;display:flex;flex-direction:column;gap:12px;box-shadow:0 16px 32px rgba(212,42,106,.3)">
               <span aria-hidden="true" style="position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10)"></span>
               <span style="position:relative;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase"><span style="position:relative;width:10px;height:10px"><span data-pulse="1" style="position:absolute;inset:0;border-radius:50%;background:#ffffff"></span><span style="position:absolute;inset:0;border-radius:50%;background:#ffffff"></span></span>En direct · Jour ${liveIdx + 1}</span>
-              <span style="position:relative;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em">${nextLive ? 'Prochain' + NB + ': ' + nextLive.title : 'Rien de calé. Proposez un truc' + NB + '!'}</span>
+              <span style="position:relative;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-0.02em">${nextLive ? 'Prochain' + NB + ': ' + nextLive.title + ' · ' + (nextLive.day === nowKey ? '' : this.dayLabel(nextLive.day) + ' ') + this.fmtTime(nextLive.time) : 'Rien de calé. Proposez un truc' + NB + '!'}</span>
               <span style="position:relative;font-size:13px;font-weight:600;color:#ffe3ee">${coming.length} potes au QG · ${this.infoRow().address.split(',')[0]}</span>
             </div>`}
             ${phase === 'fini' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#151a3b;color:#ffffff;display:flex;flex-direction:column;gap:14px">
@@ -1160,11 +1256,11 @@
           <div style="display:flex;flex-direction:column;gap:12px;padding-top:24px">
             <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>Temps forts</h2><button onClick=${() => this.go('programme')} style="min-height:36px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:600;cursor:pointer">Tout le programme</button></div>
             <div style="display:flex;gap:12px;overflow-x:auto;padding:0 20px 12px;scrollbar-width:none">
-              ${loading ? [0, 1, 2].map((i) => html`<span key=${'hk' + i} aria-hidden="true" className="qg-skeleton" style="flex:none;width:156px;height:176px;border-radius:24px"></span>`) : highlights.length ? highlights.map((h, i) => html`<button key=${h.id} onClick=${() => this.go('programme', { day: h.day.key })} style=${'position:relative;overflow:hidden;flex:none;width:156px;height:176px;box-sizing:border-box;padding:16px;border-radius:24px;border:0;color:#ffffff;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;background:' + highlightBg[i % 3]}>
+              ${loading ? [0, 1, 2].map((i) => html`<span key=${'hk' + i} aria-hidden="true" className="qg-skeleton" style="flex:none;width:156px;height:176px;border-radius:24px"></span>`) : highlights.length ? highlights.map((h, i) => html`<button key=${h.id} onClick=${() => this.go('programme', { day: h.day })} style=${'position:relative;overflow:hidden;flex:none;width:156px;height:176px;box-sizing:border-box;padding:16px;border-radius:24px;border:0;color:#ffffff;font:inherit;text-align:left;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;background:' + highlightBg[i % 3]}>
                 <span aria-hidden="true" style="position:absolute;right:-30px;top:-30px;width:100px;height:100px;border-radius:50%;background:rgba(255,255,255,.12)"></span>
-                <span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:14px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I[App.SLOTS[h.k][2]], 22)}</span>
-                <span style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${h.title}</span><span style="font-size:13px;font-weight:500;color:#f2f3ff">${this.dayShort(h.day.date) + ' ' + this.fd(h.day.date, { day: 'numeric' }) + ' · ' + this.fmtTime(App.SLOTS[h.k][0])}</span></span>
-              </button>`) : html`<button onClick=${() => this.go('programme')} style="flex:1;min-height:120px;border-radius:24px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Aucun créneau rempli. Propose le premier${NB}!</button>`}
+                <span aria-hidden="true" style="position:relative;width:40px;height:40px;border-radius:14px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I[this.evIcon(h.title)], 22)}</span>
+                <span style="position:relative;display:flex;flex-direction:column;gap:4px"><span style="font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere">${h.title}</span><span style="font-size:13px;font-weight:500;color:#f2f3ff">${this.dayLabel(h.day) + ' · ' + this.fmtTime(h.time)}</span></span>
+              </button>`) : html`<button onClick=${() => this.go('programme')} style="flex:1;min-height:120px;border-radius:24px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Rien de calé pour l’instant. Ajoute le premier créneau${NB}!</button>`}
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:12px;padding:12px 20px 0">
@@ -1179,56 +1275,72 @@
     // ---------------------------------------------------------------- programme
     renderProgramme(t) {
       const st = this.state, me = st.me, days = this.dayList();
-      const todayKey = this.dayKey(new Date(st.now));
-      const dayKey = st.day && days.some((d) => d.key === st.day) ? st.day : (days.some((d) => d.key === todayKey) ? todayKey : days[Math.min(1, days.length - 1)].key);
-      const di = days.findIndex((d) => d.key === dayKey), day = days[di];
+      const dayKey = this.progDay(), day = days.find((d) => d.key === dayKey) || days[0];
+      const dayName = this.fd(day.date, { weekday: 'long', day: 'numeric' });
       const active = st.people.filter((p) => p.status !== 'absent');
-      const arr = active.filter((p) => p.arriveDay === dayKey), lea = active.filter((p) => p.leaveDay === dayKey);
-      const mid = days.slice(0, di).filter((_, i) => i > 0).length;
-      const keys = this.slotKeys(di, days.length);
-      const pos = days.length === 1 ? 'mid' : di === 0 ? 'first' : di === days.length - 1 ? 'last' : 'mid';
-      const ideas = st.ideas.slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length || (a.at || 0) - (b.at || 0));
-      const group = (label, list, field) => list.length ? html`<div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:13px;font-weight:700;color:var(--ink2)">${label}</span><div style="display:flex;flex-wrap:wrap;gap:6px">${list.map((p) => html`<span key=${p.id} style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border-radius:999px;background:var(--bg2);font-size:13px;font-weight:600">${Av(this.av(p), 24, 11)}${p.name}${p[field] ? ', ' + this.fmtTime(p[field]) : ''}</span>`)}</div></div>` : null;
+      const moves = (dk, tk) => {
+        const g = {};
+        active.filter((p) => p[dk] === dayKey).forEach((p) => { const k = p[tk] || ''; (g[k] = g[k] || []).push(p.name); });
+        return Object.keys(g).sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a < b ? -1 : 1)).map((k) => this.listJoin(g[k]) + (k ? ' ' + this.fmtTime(k) : ', heure à préciser')).join(' · ');
+      };
+      const arrivals = moves('arriveDay', 'arriveTime'), leaves = moves('leaveDay', 'leaveTime');
+      const rows = QL.sortEvents(st.events.filter((e) => e.day === dayKey));
+      const loading = this.store.remote && !st.synced && !st.syncFailed;
       return html`<${React.Fragment}>
-        <div style="padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-          <div style="display:flex;flex-direction:column;gap:6px"><h1 style=${S.h1}>Le programme</h1><p style=${S.sub}>Rien n’est calé, et c’est voulu.</p></div>
-          <span aria-hidden="true" style=${S.tile(t.tileSoftBg, t.tileSoftFg)}>${Ico(I.cal, 24)}</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(20px + env(safe-area-inset-top)) 20px 24px;color:var(--heroink)">
+          <div style="display:flex;flex-direction:column;gap:4px"><h1 style=${S.h1}>Programme</h1><span style="font-size:14px;font-weight:600;color:var(--heroink2)">11 → 14 déc. · Annecy</span></div>
+          <button onClick=${() => this.openEvent(null)} aria-label="Ajouter au programme" style="width:48px;height:48px;flex:none;border-radius:16px;border:0;background:var(--pri);color:#ffffff;display:grid;place-items:center;cursor:pointer">${Ico(I.plus, 22, 2.6)}</button>
         </div>
-        <div style="min-height:70vh;display:flex;flex-direction:column;gap:24px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+        <div style="min-height:70vh;display:flex;flex-direction:column;gap:20px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
+          ${this.renderVotesBanner('0px')}
           <div role="tablist" aria-label="Jour" style=${'display:grid;grid-template-columns:repeat(' + days.length + ',minmax(0,1fr));gap:6px;padding:8px;border-radius:26px;background:#3f51e6;box-shadow:0 16px 32px rgba(63,81,230,.25)'}>
             ${days.map((d) => { const on = d.key === dayKey; return html`<button key=${d.key} role="tab" aria-selected=${on} onClick=${() => this.setState({ day: d.key })} style=${'min-height:84px;border-radius:20px;border:0;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;background:' + (on ? '#ffffff' : 'transparent') + ';color:' + (on ? '#3f51e6' : '#ffffff') + ';box-shadow:' + (on ? '0 8px 20px rgba(21,26,59,.18)' : 'none')}><span style="font-size:13px;font-weight:600;opacity:.85">${this.dayShort(d.date)}</span><span style="font-size:22px;font-weight:800">${this.fd(d.date, { day: 'numeric' })}</span></button>`; })}
           </div>
-          <div key=${dayKey} className="qg-fade" style="display:flex;flex-direction:column;gap:24px">
-          ${group('Arrivent ce jour-là', arr, 'arriveTime')}
-          ${group('Repartent ce jour-là', lea, 'leaveTime')}
-          <div style="display:flex;flex-direction:column;gap:12px">
-            <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>${this.fd(day.date, { weekday: 'long', day: 'numeric' }).replace(/^./, (c) => c.toUpperCase())}</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${keys.length} créneaux</span></div>
-            ${keys.map((k, i) => {
-              const id = dayKey + '-' + k, pr = st.proposals[id];
-              const hint = pos === 'mid' ? App.HINTS.mid[k][mid % 2] : App.HINTS[pos][k];
-              const going = pr ? (pr.going || []) : [], joined = going.includes(me);
-              return html`<div key=${id} style=${'display:flex;align-items:center;gap:14px;min-height:76px;box-sizing:border-box;padding:14px;border-radius:22px;background:' + (pr ? (i === 0 ? 'var(--card)' : 'var(--bg2)') : 'var(--card)') + ';border:' + (pr ? (i === 0 ? '1px solid var(--line)' : '1px solid transparent') : '1.5px dashed var(--ink3)') + ';box-shadow:' + (pr && i === 0 ? '0 14px 30px var(--shadow)' : 'none')}>
-                <span aria-hidden="true" style=${S.tile(pr ? 'var(--accsoft)' : 'var(--prisoft)', pr ? 'var(--acc)' : 'var(--pritext)')}>${Ico(pr ? I[App.SLOTS[k][2]] : I.plus, 22)}</span>
-                <button onClick=${() => this.openSlot(id)} style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;line-height:1.3;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer">
-                  <span style=${'font-size:15px;font-weight:700;color:' + (pr ? 'var(--ink)' : 'var(--pritext)')}>${pr ? pr.title : App.SLOTS[k][1] + ' · libre'}</span>
-                  <span style="font-size:13px;color:var(--ink2)">${this.fmtTime(App.SLOTS[k][0]) + ' · ' + (pr ? (pr.by ? 'Proposé par ' + (pr.by === me ? 'toi' : pr.by) : 'Proposé') + (going.length ? ' · ' + going.length + ' partant' + (going.length > 1 ? 's' : '') : '') : hint)}</span>
-                </button>
-                ${pr ? html`<button onClick=${() => this.toggleGoing(id)} aria-pressed=${joined} aria-label=${(joined ? 'Je ne viens plus à : ' : 'Je viens à : ') + pr.title} style=${'flex:none;min-width:62px;min-height:40px;padding:0 10px;border-radius:12px;border:0;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:' + (joined ? 'var(--pri)' : 'var(--card)') + ';color:' + (joined ? '#ffffff' : 'var(--pritext)')}>${joined ? 'J’y suis' : 'J’y vais'}</button>`
-                  : html`<button onClick=${() => this.openSlot(id)} style="flex:none;min-height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-size:13px;font-weight:700;cursor:pointer">Proposer</button>`}
-              </div>`;
-            })}
-          </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:12px">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h2 style=${S.h2}>Les idées de la bande</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">Vote, ça remonte</span></div>
-            ${ideas.map((x) => { const on = (x.votes || []).includes(me); return html`<div key=${x.id} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 8px 8px 16px;border-radius:18px;background:var(--bg2)">
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35"><span style="font-size:14px;font-weight:600">${x.text}</span>${x.by && html`<span style="font-size:12px;color:var(--ink2)">Proposé par ${x.by === me ? 'toi' : x.by}</span>`}</span>
-              <button onClick=${() => this.toggleIn('ideas', x.id, 'votes')} aria-pressed=${on} aria-label=${(on ? 'Retirer mon vote : ' : 'Voter pour : ') + x.text} style=${'flex:none;min-width:64px;min-height:44px;padding:0 12px;border-radius:14px;border:0;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:14px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--card)') + ';color:' + (on ? '#ffffff' : 'var(--pritext)')}>${Ico(I.up, 16, 2.6)}${(x.votes || []).length}</button>
-            </div>`; })}
-            <button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB, { type: 'idea', iday: dayKey }) })} style="min-height:52px;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.plus, 20, 2.4)}Proposer une idée</button>
+          <div key=${dayKey} className="qg-fade" style="display:flex;flex-direction:column;gap:20px">
+            <h2 style="margin:4px 0 0;font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-0.02em">${dayName.charAt(0).toUpperCase() + dayName.slice(1)}</h2>
+            ${(arrivals || leaves) && html`<div style="padding:14px 16px;border-radius:18px;background:var(--bg2);display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45">
+              ${arrivals && html`<span><strong style="font-weight:700;color:var(--pritext)">Arrivées</strong> · ${arrivals}</span>`}
+              ${leaves && html`<span><strong style="font-weight:700;color:var(--acctext)">Départs</strong> · ${leaves}</span>`}
+            </div>`}
+            ${loading ? [0, 1, 2].map((i) => html`<span key=${'pk' + i} aria-hidden="true" className="qg-skeleton" style="height:110px;border-radius:20px"></span>`) : html`<ol aria-label=${'Programme du ' + dayName} style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px">
+              ${rows.map((e) => {
+                const plan = e.kind === 'plan', list = (plan ? e.going : e.votes) || [], on = list.includes(me);
+                const by = e.by ? (plan ? (e.by === me ? 'par toi' : 'par ' + e.by) : 'idée ' + (e.by === me ? 'à toi' : this.de(e.by))) : (plan ? '' : 'idée de la bande');
+                const meta = plan ? (list.length ? list.length + (list.length > 1 ? ' y vont' : ' y va') : 'Personne pour l’instant') : (list.length ? list.length + (list.length > 1 ? ' sont chauds' : ' est chaud') : 'Pas encore de vote');
+                return html`<li key=${e.id} style="display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:start">
+                  <span style="padding-top:16px;font-size:16px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums">${(e.time || '').replace(/^0(\d)/, '$1')}</span>
+                  <div style=${'padding:12px 12px 12px 16px;border-radius:20px;display:flex;flex-direction:column;gap:4px;min-width:0;background:' + (plan ? 'var(--card)' : 'transparent') + ';border:1.5px ' + (plan ? 'solid var(--line)' : 'dashed var(--ink3)') + ';box-shadow:' + (plan ? '0 6px 18px var(--shadow)' : 'none')}>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style=${'font-size:12px;font-weight:700;color:' + (plan ? 'var(--pritext)' : 'var(--acctext)')}>${plan ? 'C’est calé' : 'Idée à voter'}</span><span style="font-size:12px;color:var(--ink2)">${by}</span></div>
+                    <button onClick=${() => this.openEvent(e)} aria-label=${'Modifier : ' + e.title} style="min-height:44px;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;display:flex;align-items:center;font-weight:700;font-size:16px;line-height:1.3;cursor:pointer;overflow-wrap:anywhere">${e.title}</button>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <span style="font-size:13px;color:var(--ink2)">${meta}</span>
+                      <button onClick=${() => this.toggleEvent(e)} aria-pressed=${on} aria-label=${plan ? (on ? 'Je ne viens plus : ' : 'J’y vais : ') + e.title : (on ? 'Retirer mon vote : ' : 'Je suis chaud pour : ') + e.title} style=${'flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:0;display:inline-flex;align-items:center;gap:6px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap;background:' + (on ? (plan ? 'var(--pri)' : '#d42a6a') : (plan ? 'var(--bg2)' : 'var(--accsoft)')) + ';color:' + (on ? '#ffffff' : (plan ? 'var(--pritext)' : 'var(--acctext)'))}>${!plan && Flame(on)}${plan ? (on ? 'J’y suis' : 'J’y vais') : 'Chaud · ' + list.length}</button>
+                    </div>
+                  </div>
+                </li>`;
+              })}
+            </ol>`}
+            ${!loading && !rows.length && html`<p style="margin:0;padding:24px 16px;border-radius:18px;background:var(--bg2);text-align:center;font-size:15px;color:var(--ink2)">Rien de prévu ce jour-là.</p>`}
+            <button onClick=${() => this.openEvent(null)} style="min-height:52px;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.plus, 20, 2.4)}Ajouter au ${dayName}</button>
           </div>
         </div>
       <//>`;
+    }
+    // Rappel « N nouvelles idées attendent ton vote » (accueil et programme).
+    renderVotesBanner(pad) {
+      const st = this.state, n = this.pendingIds().length;
+      if (!n || (st.pop && st.pop.open) || this.phase() === 'fini' || !this.progReady) return null;
+      return html`<div style=${'padding:' + pad}><button onClick=${() => this.openPop()} style="width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 10px 10px 12px;box-sizing:border-box;border-radius:20px;border:0;background:var(--accsoft);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
+        <span aria-hidden="true" style="width:40px;height:40px;flex:none;border-radius:13px;background:#d42a6a;color:#ffffff;display:grid;place-items:center">${Flame(true)}</span>
+        <span style="flex:1;min-width:0;font-size:15px;line-height:1.35"><strong style="font-weight:700">${n + (n > 1 ? ' nouvelles idées' : ' nouvelle idée')}</strong> <span style="color:var(--ink2)">${n > 1 ? 'attendent' : 'attend'} ton vote</span></span>
+        <span style="flex:none;min-height:40px;padding:0 14px;border-radius:12px;background:var(--pri);color:#ffffff;display:inline-flex;align-items:center;font-weight:700;font-size:14px">Voter</span>
+      </button></div>`;
+    }
+    // Champ heure (sélecteur natif du téléphone).
+    timeRow(v, onChange, aria) {
+      return html`<label style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border-radius:16px;background:var(--bg2);font-size:15px;font-weight:600;color:var(--ink2)">Heure
+        <input type="time" value=${v} onChange=${(e) => onChange(e.target.value)} aria-label=${aria} style="margin-left:auto;min-height:44px;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:18px;font-weight:800;text-align:right;outline:none" />
+      </label>`;
     }
 
     // ---------------------------------------------------------------- publier
@@ -1280,9 +1392,10 @@
             </div>
           <//>`}
           ${p.type === 'idea' && html`<${React.Fragment}>
-            ${field('Ton idée', p.idea, (e) => this.setPub({ idea: e.target.value }), 'Luge de nuit au Semnoz ?')}
-            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Quel jour</span>${chipRow([['', 'Peu importe']].concat(days.map((d) => [d.key, this.dayShort(d.date) + ' ' + this.fd(d.date, { day: 'numeric' })])), p.iday, (v) => this.setPub({ iday: v }), 'Jour')}</div>
-            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Quel moment</span>${chipRow(Object.keys(App.SLOTS).map((k) => [k, App.SLOTS[k][1]]), p.imoment, (v) => this.setPub({ imoment: v }), 'Moment')}</div>
+            ${field('Ton idée', p.idea, (e) => this.setPub({ idea: e.target.value }), 'Luge de nuit au Semnoz' + NB + '?')}
+            <div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Quel jour</span>${chipRow(days.map((d) => [d.key, this.dayShort(d.date) + ' ' + this.fd(d.date, { day: 'numeric' })]), p.iday || this.progDay(), (v) => this.setPub({ iday: v }), 'Jour')}</div>
+            ${this.timeRow(p.itime, (v) => this.setPub({ itime: v }), 'Heure de l’idée')}
+            <p style="margin:0;font-size:13px;color:var(--ink2)">Elle arrive direct dans le programme, la bande vote.</p>
           <//>`}
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
             ${p.error && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${p.error}</p>`}
@@ -1551,7 +1664,7 @@
         label = 'Activité';
         const { all } = this.feedItems();
         const acts = all.filter((x) => x.at > 1e12).sort((a, b) => b.at - a.at).slice(0, 8);
-        const txt = (x) => x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.text : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
+        const txt = (x) => x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.title : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
         const ico = { photo: I.image, quote: I.quote, idea: I.bulb, expense: I.euro };
         body = html`<${React.Fragment}>
           <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-size:20px;font-weight:800">Activité de la bande</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">5 notifs max par jour</span></div>
@@ -1579,16 +1692,23 @@
           <//>`;
         }
       }
-      if (st.sheet === 'slot' && st.target) {
-        const id = st.target.id, pr = st.proposals[id], [dk, k] = [id.slice(0, 10), id.slice(11)];
-        const ideas = st.ideas.slice().sort((a, b) => (b.votes || []).length - (a.votes || []).length).slice(0, 4);
-        label = 'Proposer un créneau';
+      if (st.sheet === 'event' && st.evDraft) {
+        const d = st.evDraft, days = this.dayList();
+        label = d.id ? 'Modifier' : 'Ajouter au programme';
         body = html`<${React.Fragment}>
-          <h2 style="margin:0;font-size:20px;font-weight:800">${this.dayLabel(dk)} · ${App.SLOTS[k] ? App.SLOTS[k][1] + ', ' + this.fmtTime(App.SLOTS[k][0]) : ''}</h2>
-          <input value=${st.slotDraft} onInput=${(e) => this.setState({ slotDraft: e.target.value })} placeholder="Ex. : luge au Semnoz" aria-label="Ce qu’on fait" style=${S.box} />
-          <div style="display:flex;flex-direction:column;gap:8px"><span style=${S.label}>Ou une idée de la bande</span><div style="display:flex;flex-wrap:wrap;gap:8px">${ideas.map((x) => html`<button key=${x.id} onClick=${() => this.setState({ slotDraft: x.text })} style=${S.chip(st.slotDraft === x.text)}>${x.text}</button>`)}</div></div>
-          <button onClick=${() => this.submitSlot()} style=${S.cta + ';min-height:52px;border-radius:16px;font-size:15px'}>${pr ? 'Changer le créneau' : 'Proposer'}</button>
-          ${pr && html`<button onClick=${() => this.clearSlot()} style=${S.ghost + ';color:var(--acctext)'}>Libérer le créneau</button>`}
+          <h2 style="margin:0;font-size:20px;font-weight:800">${label}</h2>
+          <label style=${S.field}>Quoi<input value=${d.title} onInput=${(e) => this.setEv({ title: e.target.value })} placeholder="Luge, raclette, bar…" style=${S.line + ';font-size:17px;font-weight:700'} /></label>
+          <div role="radiogroup" aria-label="Jour" style=${'display:grid;grid-template-columns:repeat(' + days.length + ',minmax(0,1fr));gap:6px'}>
+            ${days.map((x) => { const on = d.day === x.key; return html`<button key=${x.key} role="radio" aria-checked=${on} onClick=${() => this.setEv({ day: x.key })} style=${'min-height:44px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;background:' + (on ? 'var(--pri)' : 'var(--bg2)') + ';color:' + (on ? '#ffffff' : 'var(--ink2)')}>${this.dayLabel(x.key)}</button>`; })}
+          </div>
+          ${this.timeRow(d.time, (v) => this.setEv({ time: v }), 'Heure')}
+          <div role="radiogroup" aria-label="Statut" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:16px;background:var(--bg2)">
+            ${[['plan', 'C’est calé'], ['idea', 'Idée à voter']].map(([k, l]) => { const on = d.kind === k; return html`<button key=${k} role="radio" aria-checked=${on} onClick=${() => this.setEv({ kind: k })} style=${'min-height:44px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'transparent') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 4px 12px var(--shadow)' : 'none')}>${l}</button>`; })}
+          </div>
+          ${d.kind === 'idea' && !d.id && html`<p style="margin:-4px 0 0;font-size:13px;color:var(--ink2)">Elle s’ouvrira chez les autres à leur prochaine visite, pour le vote.</p>`}
+          ${st.evError && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${st.evError}</p>`}
+          <button onClick=${() => this.saveEvent()} style=${S.cta + ';min-height:54px;border-radius:18px'}>${d.id ? 'Enregistrer' : d.kind === 'idea' ? 'Proposer l’idée' : 'Ajouter'}</button>
+          ${d.id && html`<button onClick=${() => this.removeEvent()} style=${'min-height:44px;border-radius:14px;border:0;font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:' + (st.evConfirm ? '#d42a6a' : 'transparent') + ';color:' + (st.evConfirm ? '#ffffff' : 'var(--acctext)')}>${st.evConfirm ? 'Oui, retirer pour toute la bande' : 'Retirer du programme'}</button>`}
         <//>`;
       }
       if (st.sheet === 'actions' && info) {
@@ -1628,6 +1748,49 @@
         </section>
       </div>`;
     }
+
+    // ---------------------------------------------------------------- nouvelles idées à voter
+    renderPop() {
+      const st = this.state, pp = st.pop;
+      if (!pp || !pp.open || st.anim || st.tuto != null || !['accueil', 'programme'].includes(st.screen)) return null;
+      const done = pp.i >= pp.queue.length;
+      const cur = done ? null : st.events.find((e) => e.id === pp.queue[pp.i]);
+      // Idée retirée entre-temps : on passe à la suivante.
+      if (!done && !cur) { setTimeout(() => this.setState((s) => (s.pop && s.pop.i === pp.i ? { pop: Object.assign({}, s.pop, { i: s.pop.i + 1 }) } : null)), 0); return null; }
+      const n = pp.queue.length, votes = cur ? (cur.votes || []).length : 0;
+      const author = cur && cur.by ? this.pName(cur.by) : null;
+      return html`<div role="dialog" aria-modal="true" aria-label="Nouvelles idées à voter" className="qg-backdrop" style="position:fixed;inset:0;z-index:1140;background:rgba(15,19,48,.6);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:14px 14px calc(14px + env(safe-area-inset-bottom))">
+        <div key=${done ? 'fini' : cur.id} className="qg-pop" style="width:100%;max-width:452px;box-sizing:border-box;padding:22px 20px 12px;border-radius:30px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;gap:18px;box-shadow:0 24px 48px rgba(15,19,48,.3)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <span style="font-size:13px;font-weight:700;color:var(--ink2)">${done ? 'Nouvelles idées' : 'Pendant ton absence · ' + (pp.i + 1) + ' sur ' + n}</span>
+            <span aria-hidden="true" style="display:flex;gap:5px">${pp.queue.map((_, j) => html`<span key=${j} style=${'height:6px;border-radius:999px;transition:width .3s,background .3s;width:' + (j === pp.i ? '20px' : '6px') + ';background:' + (j <= pp.i ? 'var(--pri)' : 'var(--line)')}></span>`)}</span>
+          </div>
+          ${!done ? html`<${React.Fragment}>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <span style="display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--acctext)">${Av(this.av(author, cur.by || 'Bande'), 28, 12)}${cur.by ? cur.by + ' propose' : 'Idée de la bande'}</span>
+              <h2 style="margin:0;font-size:28px;font-weight:800;line-height:1.15;letter-spacing:-0.02em;text-wrap:balance;overflow-wrap:anywhere">${cur.title}</h2>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <span style="padding:8px 12px;border-radius:999px;background:var(--prisoft);color:var(--pritext);font-size:13px;font-weight:700">${this.dayLabel(cur.day) + ' · ' + this.fmtTime(cur.time)}</span>
+                <span style="padding:8px 12px;border-radius:999px;background:var(--bg2);color:var(--ink2);font-size:13px;font-weight:700">${votes ? votes + (votes > 1 ? ' sont chauds' : ' est chaud') : 'Personne n’a encore voté'}</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px">
+              <button onClick=${() => this.answerPop(false)} style="min-height:56px;border-radius:18px;border:0;background:var(--bg2);color:var(--ink);font:inherit;font-weight:700;font-size:16px;cursor:pointer">Bof</button>
+              <button onClick=${() => this.answerPop(true)} style="min-height:56px;border-radius:18px;border:0;background:#d42a6a;color:#ffffff;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:16px;cursor:pointer">${Flame(true)}Je suis chaud</button>
+            </div>
+            <button onClick=${() => this.closePop(false)} style="min-height:44px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:14px;cursor:pointer">Plus tard</button>
+          <//>` : html`<${React.Fragment}>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <h2 style="margin:0;font-size:30px;font-weight:800;line-height:1.1;letter-spacing:-0.02em">C’est voté${NB}!</h2>
+              <p style="margin:0;font-size:15px;line-height:1.5;color:var(--ink2)">${pp.hot ? 'Tu es chaud pour ' + pp.hot + (pp.hot > 1 ? ' idées. Elles sont' : ' idée. Elle est') + ' dans le programme, avec ton vote.' : 'Rien ne t’a tenté. Les idées restent dans le programme si tu changes d’avis.'}</p>
+            </div>
+            <button onClick=${() => this.closePop(true)} style=${S.cta + ';min-height:54px;border-radius:18px'}>Voir le programme</button>
+            <button onClick=${() => this.closePop(false)} style="min-height:44px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:14px;cursor:pointer">Fermer</button>
+          <//>`}
+        </div>
+      </div>`;
+    }
+
 
     // ---------------------------------------------------------------- tutoriel
     renderTuto() {
