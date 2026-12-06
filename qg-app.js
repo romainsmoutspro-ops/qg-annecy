@@ -1303,6 +1303,7 @@
           <div role="tablist" aria-label="Filtrer le fil" style="display:flex;gap:8px;overflow-x:auto;padding:20px 20px 0;scrollbar-width:none">
             ${[['tout', 'Tout'], ['photos', 'Photos'], ['punchlines', 'Dingueries'], ['programme', 'Idées et dépenses']].map(([key, label]) => { const on = st.tab === key; return html`<button key=${key} role="tab" aria-selected=${on} onClick=${() => this.setState({ tab: key })} style=${'flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:12px;border:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'var(--bg2)') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 6px 18px var(--shadow)' : 'none')}><span aria-hidden="true" style=${'width:6px;height:6px;border-radius:50%;background:' + (on ? 'var(--acc)' : 'transparent')}></span>${label}</button>`; })}
           </div>
+          ${phase !== 'avant' && html`<${React.Fragment}>
           <div style="display:flex;flex-direction:column;gap:12px;padding-top:24px">
             <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>Temps forts</h2><button onClick=${() => this.go('programme')} style="min-height:36px;padding:0;border:0;background:transparent;color:var(--pritext);font:inherit;font-size:14px;font-weight:600;cursor:pointer">Tout le programme</button></div>
             <div style="display:flex;gap:12px;overflow-x:auto;padding:0 20px 12px;scrollbar-width:none">
@@ -1320,6 +1321,7 @@
               ${Ico(I.chevron, 20, 2, 'color:var(--ink3)')}
             </button>
           </div>
+          <//>`}
           <div style="display:flex;flex-direction:column;gap:12px;padding:12px 20px 0">
             <div style="display:flex;align-items:center;justify-content:space-between"><h2 style=${S.h2}>Le fil</h2><span style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--accsoft);color:var(--acctext);font-size:12px;font-weight:700"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:var(--acc)"></span>${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Souvenirs' : 'Partagé avec la bande'}</span></div>
             ${loading ? [0, 1].map((i) => html`<div key=${'sk' + i} aria-hidden="true" style=${S.card + ';padding:14px;display:flex;flex-direction:column;gap:12px'}><div style="display:flex;align-items:center;gap:10px"><span className="qg-skeleton" style="width:40px;height:40px;border-radius:50%"></span><span style="flex:1;display:flex;flex-direction:column;gap:6px"><span className="qg-skeleton" style="width:40%;height:12px;border-radius:6px"></span><span className="qg-skeleton" style="width:60%;height:10px;border-radius:5px"></span></span></div><span className="qg-skeleton" style="height:240px;border-radius:20px"></span></div>`) : feed}
@@ -1650,11 +1652,6 @@
             ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
             ${canEdit && row('Relancer la bande pour les idées', annSub, I.bulb, 'var(--acc)', () => { this.setState({ annError: '', annConfirm: false }); this.openSheet('annonce', null); })}
             ${row('Mode sombre', st.dark ? 'Activé' : 'Désactivé', I.moon, 'var(--pritext)', () => { this.save('dark', !st.dark); this.setState({ dark: !st.dark }); }, !!st.dark)}
-            ${!this.isStandalone() && row('Installer l’appli', 'Le mode d’emploi animé', I.download, 'var(--pritext)', () => this.setState({ screen: 'onb', onbStep: 1, onbReturn: 'moi', demoStep: 0 }))}
-            ${phase === 'live' && row('Revoir l’ouverture du QG', 'L’animation du vendredi 16 h', I.replay, 'var(--acc)', () => this.startAnim('live'))}
-            ${phase === 'fini' && row('Revoir la fin du week-end', 'L’animation du lundi 11 h', I.replay, 'var(--acc)', () => this.startAnim('fin'))}
-            ${row('Revoir le tutoriel', 'Le tour de l’appli en 5 étapes', I.flag, 'var(--pritext)', () => this.startTuto())}
-            ${row('Changer de prénom', 'Si tu t’es trompé de case', I.user, 'var(--ink2)', () => this.setState({ screen: 'onb', onbStep: 2, onbReturn: null, pick: me }))}
             ${row('Se déconnecter', 'Retour à la page d’entrée', I.logout, 'var(--ink2)', () => this.logout())}
           </div>
         </div>
