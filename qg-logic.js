@@ -10,6 +10,14 @@
   L.TUTORIAL_VERSION = 2;
   // seen : dernière version vue enregistrée sur le profil (serveur) ; local : copie sur ce téléphone.
   L.needsTutorial = (seen, local, version) => Math.max(Number(seen) || 0, Number(local) || 0) < (version || L.TUTORIAL_VERSION);
+  // Les 5 étapes : [élément mis en avant (data-tuto), titre, texte].
+  L.TUTO = [
+    ['bande', 'La bande', 'Touche un pote pour voir quand il arrive et ce qu’il ramène.'],
+    ['publier', 'Publier', 'Photo, dinguerie, dépense ou idée : tout part du +.'],
+    ['programme', 'Le programme', 'Ajoute un créneau à l’heure que tu veux. Les nouvelles idées s’ouvrent chez tout le monde pour le vote.'],
+    ['tricount', 'Les comptes', 'Qui doit quoi. Les parts s’ajustent à la personne.'],
+    ['moi', 'Moi', 'Ta fiche, l’adresse du QG, le wifi, les spots autour et la roue.']
+  ];
 
   // ---------------------------------------------------------------- petits outils
   L.cents = (v) => {

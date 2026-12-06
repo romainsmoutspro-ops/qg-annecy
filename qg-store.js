@@ -1,10 +1,14 @@
-// QG Annecy : couche de stockage partagée.
+// Le QG : couche de stockage partagée.
 // Mode Supabase (table qg_items + temps réel + bucket qg-photos) quand la config est remplie,
 // sinon mode local (localStorage, rien n'est partagé entre téléphones).
 (function () {
   const NS = 'qg-annecy-v3:';
-  // 'info' : adresse et wifi du QG, une seule ligne partagée (id 'qg'), modifiable par l'orga.
-  const KINDS = ['people', 'expenses', 'photos', 'quotes', 'proposals', 'ideas', 'spots', 'playlistUrl', 'tracks', 'info'];
+  // 'info' : adresse, wifi et groupe WhatsApp du QG (ligne 'qg'), plus les marqueurs techniques
+  //          (migration du programme, annonce « propose tes idées »).
+  // 'events' : le programme (créneaux calés et idées à voter) ; remplace 'proposals' et 'ideas',
+  //            qui restent en lecture seule pour ne rien perdre.
+  // 'payments' : remboursements du tricount.
+  const KINDS = ['people', 'expenses', 'photos', 'quotes', 'proposals', 'ideas', 'spots', 'playlistUrl', 'tracks', 'info', 'events', 'payments'];
   const BUCKET = 'qg-photos';
 
   class QGStore {
@@ -133,6 +137,35 @@
         if (error) throw error;
       }
     }
+
+    // --- modification d'un seul élément, relu juste avant -----------------------------
+    // Pour les votes, « j'y vais », « vu » : on relit la ligne dans la base, on applique fn
+    // sur la version fraîche, puis on écrit. Deux personnes qui votent en même temps ne
+    // s'effacent plus l'une l'autre. fn doit poser un état (« Romain a voté »), pas l'inverser.
+    async patch(k, id, fn) {
+      let cur = this.cache[k][id];
+      if (this.remote) {
+        const { data, error } = await this.sb.from('qg_items').select('data,sort').eq('kind', k).eq('id', id).maybeSingle();
+        if (error) throw error;
+        cur = data ? { data: data.data, sort: Number(data.sort) || 0 } : null;
+      }
+      if (!cur) return null;
+      const next = fn(cur.data);
+      if (!next || JSON.stringify(next) === JSON.stringify(cur.data)) { this.cache[k][id] = cur; return this.materialize(k); }
+      const ops = { puts: [{ id, data: next, sort: cur.sort }], dels: [] };
+      this.apply(k, ops);
+      await this.write(k, ops);
+      return this.materialize(k);
+    }
+    // Ajout sans écraser : si la ligne existe déjà (un autre téléphone l'a créée), on la garde.
+    async addIfMissing(k, items) {
+      const puts = items.filter((x) => !this.cache[k][x.id]).map((x) => ({ id: x.id, data: x, sort: this.nextSort() }));
+      if (!puts.length) return 0;
+      this.apply(k, { puts, dels: [] });
+      await this.write(k, { puts, dels: [] }, true);
+      return puts.length;
+    }
+    snapshot(k) { return this.materialize(k); }
 
     // --- resynchronisation ----------------------------------------------------------
     // Sur téléphone, la connexion temps réel est coupée quand l'appli passe en arrière-plan :

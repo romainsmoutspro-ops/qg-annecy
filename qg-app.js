@@ -3,6 +3,7 @@
 // Les formats de données de la v1 sont conservés : rien n'est perdu en passant à cette version.
 (function () {
   const CFG = window.QG_CONFIG || {};
+  const QL = window.QGLogic;
 
   // --- htm + styles en ligne (style="…", style-hover, style-active) -----------------------------
   const ruleCache = new Map();
@@ -214,7 +215,8 @@
         infosEdit: false, infosDraft: null, wifiShown: false, copied: '',
         cat: 'all', selected: 'home', sOpen: false, sDraft: App.EMPTY_SPOT, sBusy: false, placing: false,
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
-        anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false
+        anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
+        tuto: null, tutoBox: null
       };
     }
 
@@ -286,7 +288,10 @@
       this.onInstalled = () => { this.installEvt = null; window.__qgInstall = null; this.forceUpdate(); };
       window.addEventListener('beforeinstallprompt', this.onInstallable);
       window.addEventListener('appinstalled', this.onInstalled);
-      this.onKey = (e) => { if (e.key !== 'Escape') return; if (this.state.lightbox) this.closeLightbox(); else if (this.state.sheet) this.closeSheet(); };
+      this.onKey = (e) => { if (e.key !== 'Escape') return; if (this.state.lightbox) this.closeLightbox(); else if (this.state.sheet) this.closeSheet(); else if (this.state.tuto != null) this.endTuto(''); };
+      this.onViewport = () => this.measureTuto();
+      window.addEventListener('resize', this.onViewport);
+      window.addEventListener('scroll', this.onViewport, { passive: true });
       window.addEventListener('keydown', this.onKey);
       this.lastPhase = this.phase();
       this.timer = setInterval(() => this.tick(), 20000);
@@ -312,6 +317,8 @@
       clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT);
       this.clearAnim();
       window.removeEventListener('keydown', this.onKey);
+      window.removeEventListener('resize', this.onViewport);
+      window.removeEventListener('scroll', this.onViewport);
       window.removeEventListener('beforeinstallprompt', this.onInstallable);
       window.removeEventListener('appinstalled', this.onInstalled);
       this.store.unsubscribe();
@@ -329,6 +336,8 @@
       this.applyChrome();
       this.runAnims();
       this.syncDemo();
+      this.maybeTuto();
+      this.measureTuto();
       if (this.pendingReload) this.tryReload();
     }
     tick() {
@@ -397,6 +406,49 @@
       at(T[3], () => this.setState((s) => ({ phaseOverride: this.apercu ? to : null, screen: s.screen === 'onb' ? 'onb' : 'accueil' })));
       at(T[4], () => this.setState({ animStage: 4 }));
       at(T[5], () => { this.lastPhase = this.phase(); this.setState({ anim: null, animStage: 0 }); this.flash(kind === 'live' ? 'Le QG est ouvert. Bon week-end' + NB + '!' : 'Merci la bande. À l’année prochaine' + NB + '!'); });
+    }
+
+    // ---------- tutoriel (5 étapes, vu une fois par version) ----------
+    // Il démarre sur l'accueil, une fois les données arrivées, si la version vue (profil dans
+    // la base, ou copie sur ce téléphone) est plus ancienne que QGLogic.TUTORIAL_VERSION.
+    maybeTuto() {
+      const st = this.state;
+      if (st.tuto != null || !st.me || this.tutoFor === st.me || st.screen !== 'accueil' || st.anim || st.sheet) return;
+      if (this.store.remote && !st.synced && !st.syncFailed) return;
+      this.tutoFor = st.me;
+      const p = this.meP();
+      if (QL.needsTutorial(p && p.tuto, this.load('tuto:' + st.me, 0))) this.startTuto();
+    }
+    startTuto() {
+      try { window.scrollTo(0, 0); } catch (e) { /* rien */ }
+      this.tutoFor = this.state.me;
+      this.setState((s) => ({ screen: 'accueil', prev: s.screen === 'accueil' ? s.prev : s.screen, sheet: null, target: null, tuto: 0, tutoBox: null }));
+    }
+    endTuto(msg) {
+      this.setState({ tuto: null, tutoBox: null });
+      this.markTutoSeen();
+      if (msg) this.flash(msg);
+    }
+    // « Vu » : sur ce téléphone tout de suite, et sur le profil dans la base (relu avant d'écrire).
+    async markTutoSeen() {
+      const v = QL.TUTORIAL_VERSION, p = this.meP();
+      this.save('tuto:' + this.state.me, v); // par prénom : un autre qui se connecte ici le verra quand même
+      if (!p || (Number(p.tuto) || 0) >= v) return;
+      try {
+        const list = await this.store.patch('people', p.id, (d) => Object.assign({}, d, { tuto: Math.max(Number(d.tuto) || 0, v) }));
+        if (list) this.setState({ people: list });
+      } catch (e) { /* la copie sur le téléphone suffit */ }
+    }
+    // Position de l'élément mis en avant, relue à chaque rendu et quand l'écran bouge.
+    measureTuto() {
+      const st = this.state; if (st.tuto == null) return;
+      const key = (QL.TUTO[st.tuto] || QL.TUTO[0])[0];
+      const el = this.rootRef.current && this.rootRef.current.querySelector('[data-tuto="' + key + '"]');
+      if (!el) { if (st.tutoBox) this.setState({ tutoBox: null }); return; }
+      const r = el.getBoundingClientRect();
+      const box = { key, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+      const o = st.tutoBox;
+      if (!o || o.key !== key || ['x', 'y', 'w', 'h'].some((f) => Math.abs(o[f] - box[f]) > 1)) this.setState({ tutoBox: box });
     }
 
     // ---------- navigation ----------
@@ -752,6 +804,7 @@
         <div key=${st.screen === 'onb' ? 'onb' + st.onbStep : st.screen} className=${'qg-screen' + (push ? ' qg-screen--push' : '')} style=${'padding-bottom:' + (showNav ? 'calc(120px + env(safe-area-inset-bottom))' : '0px')}>${(screens[st.screen] || screens.accueil)()}</div>
         ${showNav && this.renderNav()}
         ${this.renderSheet(t)}
+        ${this.renderTuto()}
         ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="Photo en grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} onClick=${(e) => { if (e.target === e.currentTarget) this.closeLightbox(); }} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.94);display:flex;align-items:center;justify-content:center;padding:20px">
           <img className=${st.lightboxOut ? 'qg-pop qg-pop--out' : 'qg-pop'} src=${st.lightbox} alt="Photo en grand" style="max-width:100%;max-height:82vh;border-radius:20px;object-fit:contain" />
           <button onClick=${() => this.closeLightbox()} aria-label="Fermer la photo" style="position:absolute;top:calc(18px + env(safe-area-inset-top));right:18px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button>
@@ -775,13 +828,13 @@
       const cur = this.state.screen;
       const item = (key, label, icon) => {
         const on = cur === key || (key === 'moi' && ['playlist', 'carte'].includes(cur));
-        return html`<button onClick=${() => this.go(key)} aria-current=${on ? 'page' : undefined} style=${'min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;font-size:11px;cursor:pointer;color:' + (on ? 'var(--navon)' : 'var(--navink)') + ';font-weight:' + (on ? 800 : 600)}>${Ico(icon, 24)}${label}</button>`;
+        return html`<button data-tuto=${key} onClick=${() => this.go(key)} aria-current=${on ? 'page' : undefined} style=${'min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;font-size:11px;cursor:pointer;color:' + (on ? 'var(--navon)' : 'var(--navink)') + ';font-weight:' + (on ? 800 : 600)}>${Ico(icon, 24)}${label}</button>`;
       };
       return html`<nav aria-label="Navigation principale" style="position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(452px,calc(100% - 28px));z-index:1000">
         <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;padding:9px 6px 7px;border-radius:30px;background:var(--navbg);border:1px solid var(--navbd);backdrop-filter:blur(22px) saturate(1.8);-webkit-backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 14px 36px rgba(21,26,59,.18),inset 0 1px 0 rgba(255,255,255,.55);transition:background .6s">
           ${item('accueil', 'Accueil', I.home)}
           ${item('programme', 'Programme', I.cal)}
-          <button onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB) })} aria-label="Publier" style="justify-self:center;width:58px;height:58px;margin-top:-30px;border-radius:50%;border:0;background:#3f51e6;color:#ffffff;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(255,255,255,.35),0 12px 24px rgba(63,81,230,.45);cursor:pointer">${Ico(I.plus, 26, 2.6)}</button>
+          <button data-tuto="publier" onClick=${() => this.go('publier', { pub: Object.assign({}, App.EMPTY_PUB) })} aria-label="Publier" style="justify-self:center;width:58px;height:58px;margin-top:-30px;border-radius:50%;border:0;background:#3f51e6;color:#ffffff;display:grid;place-items:center;box-shadow:0 0 0 5px rgba(255,255,255,.35),0 12px 24px rgba(63,81,230,.45);cursor:pointer">${Ico(I.plus, 26, 2.6)}</button>
           ${item('tricount', 'Tricount', I.wallet)}
           ${item('moi', 'Moi', I.user)}
         </div>
@@ -1060,7 +1113,7 @@
           </div>
         </div>
         <div style="min-height:70vh;padding:var(--sheetpad) 0 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0;transition:border-radius .6s">
-          <div style="display:flex;flex-direction:column;gap:12px">
+          <div data-tuto="bande" style="display:flex;flex-direction:column;gap:12px;padding-bottom:4px">
             <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>La bande</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${coming.length} confirmés sur ${people.length}</span></div>
             <div role="list" style="display:flex;gap:14px;overflow-x:auto;padding:4px 20px;scrollbar-width:none">
               <div role="listitem" style="flex:none;width:64px;display:flex;flex-direction:column;align-items:center;gap:8px">
@@ -1364,6 +1417,7 @@
             ${!this.isStandalone() && row('Installer l’appli', 'Le mode d’emploi animé', I.download, 'var(--pritext)', () => this.setState({ screen: 'onb', onbStep: 1, onbReturn: 'moi', demoStep: 0 }))}
             ${phase === 'live' && row('Revoir l’ouverture du QG', 'L’animation du vendredi 16 h', I.replay, 'var(--acc)', () => this.startAnim('live'))}
             ${phase === 'fini' && row('Revoir la fin du week-end', 'L’animation du lundi 11 h', I.replay, 'var(--acc)', () => this.startAnim('fin'))}
+            ${row('Revoir le tutoriel', 'Le tour de l’appli en 5 étapes', I.flag, 'var(--pritext)', () => this.startTuto())}
             ${row('Changer de prénom', 'Si tu t’es trompé de case', I.user, 'var(--ink2)', () => this.setState({ screen: 'onb', onbStep: 2, onbReturn: null, pick: me }))}
             ${row('Se déconnecter', 'Retour à la page d’entrée', I.logout, 'var(--ink2)', () => this.logout())}
           </div>
@@ -1572,6 +1626,37 @@
           <span aria-hidden="true" style="align-self:center;width:44px;height:5px;border-radius:999px;background:var(--line)"></span>
           <div key=${st.sheet} className="qg-fade" style="display:flex;flex-direction:column;gap:16px">${body}</div>
         </section>
+      </div>`;
+    }
+
+    // ---------------------------------------------------------------- tutoriel
+    renderTuto() {
+      const st = this.state;
+      if (st.tuto == null || st.screen !== 'accueil' || st.anim) return null;
+      const T = QL.TUTO, i = Math.min(st.tuto, T.length - 1), def = T[i], key = def[0], last = i === T.length - 1;
+      const b = st.tutoBox && st.tutoBox.key === key ? st.tutoBox : null;
+      const vw = window.innerWidth || 390, vh = window.innerHeight || 844;
+      const ease = this.reduced ? 'none' : 'left .4s cubic-bezier(.2,.8,.2,1),top .4s cubic-bezier(.2,.8,.2,1),width .4s cubic-bezier(.2,.8,.2,1),height .4s cubic-bezier(.2,.8,.2,1),border-radius .4s';
+      let hole = null, card = 'top:50%;transform:translate(-50%,-50%)';
+      if (b) {
+        const round = key === 'publier', pad = round ? 4 : 6;
+        const x = Math.max(6, b.x - pad), y = Math.max(6, b.y - pad);
+        const w = Math.min(vw - 6, b.x + b.w + pad) - x, hh = Math.min(vh - 6, b.y + b.h + pad) - y;
+        hole = 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + hh + 'px;border-radius:' + (round ? Math.round(Math.max(w, hh) / 2) : 20) + 'px';
+        card = (y + hh / 2 < vh / 2 ? 'top:' + (y + hh + 16) + 'px' : 'bottom:' + (vh - y + 16) + 'px') + ';transform:translateX(-50%)';
+      }
+      const next = () => { if (last) this.endTuto('À toi de jouer' + NB + '!'); else this.setState({ tuto: i + 1 }); };
+      return html`<div role="dialog" aria-modal="true" aria-labelledby="qg-tuto-title" aria-describedby="qg-tuto-text" style=${'position:fixed;inset:0;z-index:1150;' + (hole ? '' : 'background:rgba(15,19,48,.74)')}>
+        ${hole && html`<span aria-hidden="true" style=${'position:fixed;' + hole + ';box-shadow:0 0 0 3px #ffffff,0 0 0 9999px rgba(15,19,48,.74);pointer-events:none;transition:' + ease}></span>`}
+        <div style=${'position:fixed;left:50%;width:min(440px,calc(100% - 40px));box-sizing:border-box;padding:18px 18px 14px;border-radius:24px;background:var(--card);color:var(--ink);display:flex;flex-direction:column;gap:8px;box-shadow:0 20px 40px rgba(0,0,0,.25);' + card}>
+          <span aria-hidden="true" style="display:flex;gap:5px">${T.map((_, j) => html`<span key=${j} style=${'height:6px;border-radius:999px;transition:width .3s,background .3s;width:' + (j === i ? '20px' : '6px') + ';background:' + (j <= i ? 'var(--pri)' : 'var(--line)')}></span>`)}</span>
+          <h2 id="qg-tuto-title" style="margin:4px 0 0;font-size:20px;font-weight:800;letter-spacing:-0.01em">${def[1]} <span style="font-size:13px;font-weight:600;color:var(--ink3)">${i + 1}/${T.length}</span></h2>
+          <p id="qg-tuto-text" style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">${def[2]}</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px">
+            ${!last && html`<button onClick=${() => this.endTuto('')} style="min-height:44px;padding:0 4px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:14px;cursor:pointer">Passer</button>`}
+            <button key=${'n' + i} autoFocus=${true} onClick=${next} style="margin-left:auto;min-height:46px;padding:0 20px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${last ? 'C’est parti' : 'Suivant'}</button>
+          </div>
+        </div>
       </div>`;
     }
 

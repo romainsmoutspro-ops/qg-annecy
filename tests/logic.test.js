@@ -100,6 +100,11 @@
     ok(L.needsTutorial(2, 2, 3), 'nouvelle version : à revoir');
   });
 
+  test('tutoriel : 5 étapes dans l’ordre La bande, Publier, Programme, Comptes, Moi', () => {
+    eq(L.TUTO.map((x) => x[0]), ['bande', 'publier', 'programme', 'tricount', 'moi']);
+    ok(L.TUTO.every((x) => x[1] && x[2]), 'chaque étape a un titre et un texte');
+  });
+
   // ------------------------------------------------------------ répartition des parts
   const N = ['Alice', 'Bastien', 'Clement'];
   test('parts : égales par défaut, les centimes en trop vont aux premiers', () => {
