@@ -236,7 +236,7 @@
   };
   // Liens d'itinéraire. Waze n'a de sens qu'en voiture.
   L.routeLinks = (sp, walk) => {
-    const dest = encodeURIComponent(sp.name + ', ' + (sp.addr || ''));
+    const dest = encodeURIComponent(sp.addr ? (sp.id === 'home' ? sp.addr : sp.name + ', ' + sp.addr) : sp.lat + ',' + sp.lng);
     const out = [
       { key: 'google', name: 'Google Maps', url: 'https://www.google.com/maps/dir/?api=1&destination=' + dest + '&travelmode=' + (walk ? 'walking' : 'driving') },
       { key: 'apple', name: 'Plans (Apple)', url: 'https://maps.apple.com/?daddr=' + dest + '&dirflg=' + (walk ? 'w' : 'd') }

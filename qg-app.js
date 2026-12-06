@@ -93,6 +93,9 @@
     share: 'M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6',
     bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
     walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
+    nav: 'M3 11 21 3l-8 18-2-8z',
+    car: 'M5 17h14M6.5 17l1.6-5.2A2 2 0 0 1 10 10.4h4a2 2 0 0 1 1.9 1.4L17.5 17M5 17v2M19 17v2M8 14.5h.01M16 14.5h.01',
+    out: 'M7 17 17 7M8 7h9v9',
     flame: 'M12 21c-4 0-7-2.8-7-6.6 0-3.2 2.3-5.4 4-7.4.4 2 1.4 3 2.6 3.6C11.5 7.4 13 5 15.5 3c-.2 3 1.2 4.6 2.5 6.3 1 1.3 1.5 2.8 1.5 4.6C19.5 18 16 21 12 21z'
   };
   const Ico = (d, size, sw, extra) => html`<svg aria-hidden="true" width=${size || 22} height=${size || 22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth=${sw || 2} strokeLinecap="round" strokeLinejoin="round" style=${'flex:none;' + (extra || '')}><path d=${d} /></svg>`;
@@ -124,7 +127,6 @@
     static TITLES = ['L’orga', 'Chef raclette', 'Le DJ', 'Délégation niçoise', 'Reine du vin chaud', 'Champion de luge'];
     static D_START = '2026-12-11T16:00:00+01:00';
     static D_END = '2026-12-14T11:00:00+01:00';
-    static BASE = { lat: 45.8890, lng: 6.1225 };
     static ADDRESS = '12 Rue des Jardins, 74000 Annecy, France';
     static LOCAL = 'qg-annecy-v3:local:';
 
@@ -150,27 +152,7 @@
       { id: 'i4', text: 'Resto savoyard, réservé pour dix', by: '', votes: [], at: 4 },
       { id: 'i5', text: 'Tournée des bars, quai Perrière', by: '', votes: [], at: 5 }
     ];
-    static CATS = { noel: 'Noël', balade: 'Vieille ville', restos: 'Savoyard', bars: 'Bars', vues: 'Lac & vues', neige: 'Neige' };
-    static CAT_COLORS = { noel: '#d42a6a', balade: '#5a48d6', restos: '#e06b2a', bars: '#9c1b50', vues: '#1d5fc4', neige: '#3f51e6' };
-    static SPOTS = [
-      { id: 'n1', cat: 'noel', name: 'Marché de Noël, quai de Vicenza', lat: 45.8996, lng: 6.1292, desc: 'Près de 200 chalets entre le quartier du Lac et les quais. Vin chaud obligatoire.' },
-      { id: 'n2', cat: 'noel', name: 'Jardins de l’Europe', lat: 45.9000, lng: 6.1335, desc: 'La zone festive : chalets gourmands et patinoire face au lac.' },
-      { id: 'n3', cat: 'noel', name: 'Illuminations de la vieille ville', lat: 45.8980, lng: 6.1230, desc: 'Projections sur la porte Sainte-Claire et Notre-Dame-de-Liesse, le soir.' },
-      { id: 'n4', cat: 'noel', name: 'Château de Menthon-Saint-Bernard', lat: 45.8555, lng: 6.2010, desc: 'Déguisé en château du Père Noël pour les fêtes.', time: '≈ 20 min en voiture' },
-      { id: 'b1', cat: 'balade', name: 'Palais de l’Isle', lat: 45.8987, lng: 6.1266, desc: 'L’ancienne prison posée sur le Thiou. LA carte postale d’Annecy.' },
-      { id: 'b2', cat: 'balade', name: 'Pont des Amours', lat: 45.9013, lng: 6.1336, desc: 'Cliché assumé. Photo de groupe obligatoire.' },
-      { id: 'b3', cat: 'balade', name: 'Les canaux du Thiou', lat: 45.8992, lng: 6.1245, desc: 'Le tour de la vieille ville au fil de l’eau, entre deux vins chauds.' },
-      { id: 'r1', cat: 'restos', name: 'Rue Sainte-Claire', lat: 45.8984, lng: 6.1222, desc: 'Arcades, fondues et raclettes. Réserver pour dix, ou attendre pour dix.' },
-      { id: 'r2', cat: 'restos', name: 'Marché de la vieille ville', lat: 45.8995, lng: 6.1238, desc: 'Mardi, vendredi et dimanche matin. Le fromage pour la raclette, c’est ici.' },
-      { id: 'r3', cat: 'restos', name: 'Thônes, pays du reblochon', lat: 45.8818, lng: 6.3248, desc: 'Le reblochon fermier à la source. La mission officielle du week-end.', time: '≈ 35 min en voiture' },
-      { id: 't1', cat: 'bars', name: 'Quai Perrière', lat: 45.8993, lng: 6.1250, desc: 'Les bars au bord du Thiou. Vin chaud en décembre.' },
-      { id: 't2', cat: 'bars', name: 'Quai de l’Évêché', lat: 45.8983, lng: 6.1262, desc: 'L’autre rive du canal. Même ambiance, un peu moins de monde.' },
-      { id: 'v1', cat: 'vues', name: 'Le Pâquier', lat: 45.9008, lng: 6.1320, desc: 'La grande pelouse face au lac et aux sommets enneigés.' },
-      { id: 'v2', cat: 'vues', name: 'Plage d’Albigny', lat: 45.9040, lng: 6.1478, desc: 'Le lac en hiver. Pour les braves du bain polaire.' },
-      { id: 's1', cat: 'neige', name: 'Le Semnoz', lat: 45.8085, lng: 6.1040, desc: 'La station la plus proche : luge, raquettes et Mont-Blanc en face.', time: '≈ 35 min en voiture' },
-      { id: 's2', cat: 'neige', name: 'La Clusaz', lat: 45.9045, lng: 6.4235, desc: 'Le vrai ski, pour ceux qui ont envie de se lever tôt.', time: '≈ 50 min en voiture' }
-    ];
-    static EMPTY_SPOT = { name: '', cat: 'restos', desc: '', addr: '' };
+    static EMPTY_SPOT = { name: '', cat: 'manger', desc: '', addr: '' };
     static EMPTY_PUB = { type: 'photo', files: [], caption: '', place: '', text: '', author: '', moment: '', label: '', amount: '', payer: '', forWho: null, custom: {}, editId: null, idea: '', iday: '', itime: '', error: '' };
 
     constructor(props) {
@@ -198,13 +180,12 @@
         now: Date.now(), synced: false, syncFailed: false,
         people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [], events: [], payments: [],
         me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
-        base: this.load('base', App.BASE),
         screen: this.startProfil ? 'profil' : this.startIdee ? 'programme' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
         sheet: null, target: null, lightbox: '', toast: '', busy: false,
         search: '', sort: 'recent', tab: 'tout', day: null,
         pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
         infosEdit: false, infosDraft: null, wifiShown: false, copied: '',
-        cat: 'all', selected: 'home', sOpen: false, sDraft: App.EMPTY_SPOT, sBusy: false, placing: false,
+        cat: 'all', selected: 'home', mapZoom: 'near', routeMode: null, sOpen: false, sDraft: App.EMPTY_SPOT, sBusy: false, placing: false,
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
         tuto: null, tutoBox: null,
@@ -298,7 +279,6 @@
       this.applyChrome();
       this.runAnims();
       this.syncDemo();
-      if (!this.load('base', null)) this.locateBase();
       // Nouvelle version en ligne : le service worker la signale, on recharge au premier moment calme.
       window.__qgSafeReload = () => { this.pendingReload = true; this.tryReload(); };
       if (window.__qgUpdateReady) this.pendingReload = true;
@@ -331,7 +311,8 @@
       }
       if (this.state.screen === 'carte' && !this.map) this.waitMap(0);
       if (this.state.screen !== 'carte' && this.map) { try { this.map.remove(); } catch (e) { /* rien */ } this.map = null; this.marks = []; }
-      if (this.map && (prevState.cat !== this.state.cat || prevState.selected !== this.state.selected || prevState.spots !== this.state.spots || prevState.base !== this.state.base)) this.drawMarkers();
+      if (this.map && (prevState.cat !== this.state.cat || prevState.selected !== this.state.selected || prevState.spots !== this.state.spots)) this.drawMarkers();
+      if (this.map && (prevState.mapZoom !== this.state.mapZoom || prevState.cat !== this.state.cat)) this.fitMap();
       if (this.map && prevState.dark !== this.state.dark) { this.styleMap(); this.drawMarkers(); }
       this.applyChrome();
       this.runAnims();
@@ -738,18 +719,26 @@
     }
 
     // ---------- carte (MapLibre + OpenFreeMap, sans clé) ----------
-    travel(s) {
-      if (s.time) return s.time;
-      const b = this.state.base, toR = (x) => x * Math.PI / 180;
-      const dLat = toR(s.lat - b.lat), dLng = toR(s.lng - b.lng);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toR(b.lat)) * Math.cos(toR(s.lat)) * Math.sin(dLng / 2) ** 2;
-      const km = 2 * 6371 * Math.asin(Math.sqrt(a));
-      if (km < 0.15) return 'Sur place';
-      if (km <= 2.6) return '≈ ' + Math.max(5, Math.round(km * 1.3 / 4.5 * 60 / 5) * 5) + ' min à pied';
-      return '≈ ' + Math.max(10, Math.round((km * 1.4 / 40 * 60 + 5) / 5) * 5) + ' min en voiture';
+    // Spots : la liste choisie pour le week-end (QGLogic.spotSources) plus les adresses ajoutées
+    // par la bande. Les catégories de la v1 sont ramenées aux nouvelles.
+    spotCat(k) { return { balade: 'voir', vues: 'voir', restos: 'manger', bars: 'manger' }[k] || k; }
+    allSpots() { return QL.spotSources.static().concat((this.state.spots || []).map((x) => Object.assign({}, x, { cat: this.spotCat(x.cat) }))); }
+    catOf(k) { return QL.CATS.find((c) => c[0] === k) || null; }
+    spotColor(x) { return x.id === 'home' ? '#151a3b' : x.by ? '#ff4f8b' : ((this.catOf(x.cat) || [0, 0, '#3f51e6'])[2]); }
+    // Le QG : 12 rue des Jardins (coordonnées fixes). Toutes les distances partent d'ici.
+    home() { const a = this.infoRow().address; return { id: 'home', cat: 'home', name: 'Le QG', lat: QL.QG.lat, lng: QL.QG.lng, addr: a, desc: a.split(',')[0] + '. Tous les temps de trajet partent d’ici.' }; }
+    travel(x) { return x.id === 'home' ? 'Point zéro' : QL.spotTime(x).label; }
+    // Zoom Quartier (le QG et ce qui est à pied) ou Région (tous les spots affichés).
+    fitMap() {
+      const ML = window.maplibregl; if (!this.map || !ML) return;
+      try {
+        const st = this.state, vis = this.allSpots().filter((x) => st.cat === 'all' || x.cat === st.cat);
+        const near = vis.filter((x) => QL.distKm(x) <= QL.NEAR_KM);
+        const pts = (st.mapZoom === 'near' && near.length ? near : vis).concat(this.home());
+        const b = new ML.LngLatBounds(); pts.forEach((x) => b.extend([x.lng, x.lat]));
+        this.map.fitBounds(b, { padding: { top: 60, bottom: 56, left: 36, right: 56 }, maxZoom: 15, duration: this.reduced ? 0 : 600 });
+      } catch (e) { /* rien */ }
     }
-    allSpots() { return App.SPOTS.concat(this.state.spots || []); }
-    home() { return { id: 'home', cat: 'home', name: 'Le QG', lat: this.state.base.lat, lng: this.state.base.lng, desc: this.infoRow().address.split(',')[0] + '. Tous les temps de trajet partent d’ici.', time: 'Point zéro' }; }
     async geocode(q) {
       const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&countrycodes=fr&viewbox=5.9,46.1,6.6,45.6&bounded=1&q=' + encodeURIComponent(q);
       const r = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -757,9 +746,6 @@
       const j = await r.json(); if (!j || !j.length) return null;
       const lat = +j[0].lat, lng = +j[0].lon;
       return isFinite(lat) && isFinite(lng) ? { lat, lng } : null;
-    }
-    async locateBase() {
-      try { const pos = await this.geocode(App.ADDRESS); if (pos && Math.abs(pos.lat - App.BASE.lat) < 0.05 && Math.abs(pos.lng - App.BASE.lng) < 0.05) { this.save('base', pos); this.setState({ base: pos }); } } catch (e) { /* position approximative */ }
     }
     waitMap(n) {
       clearTimeout(this.mapT);
@@ -769,7 +755,7 @@
     initMap() {
       const ML = window.maplibregl; if (this.map) return;
       try {
-        this.map = new ML.Map({ container: this.mapRef.current, style: this.styleUrl(), center: [6.13, 45.896], zoom: 13, attributionControl: false, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour bouger la carte', 'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer', 'NavigationControl.ZoomIn': 'Zoomer', 'NavigationControl.ZoomOut': 'Dézoomer' } });
+        this.map = new ML.Map({ container: this.mapRef.current, style: this.styleUrl(), center: [QL.QG.lng, QL.QG.lat], zoom: 14, attributionControl: false, cooperativeGestures: true, dragRotate: false, pitchWithRotate: false, touchPitch: false, locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Deux doigts pour bouger la carte', 'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + molette pour zoomer', 'NavigationControl.ZoomIn': 'Zoomer', 'NavigationControl.ZoomOut': 'Dézoomer' } });
         this.curStyle = this.styleUrl();
         this.map.addControl(new ML.NavigationControl({ showCompass: false }), 'top-right');
         this.map.addControl(new ML.AttributionControl({ compact: true }), 'bottom-right');
@@ -777,7 +763,9 @@
         this.map.on('click', (e) => { if (this.state.placing && e && e.lngLat) this.addSpotAt({ lat: e.lngLat.lat, lng: e.lngLat.lng }); });
         this.marks = [];
         const reveal = () => { if (this.mapRef.current) this.mapRef.current.style.opacity = '1'; };
-        this.map.on('load', reveal); setTimeout(reveal, 1500);
+        // Crédits de la carte repliés (bouton « i ») pour ne pas cacher le QG.
+        const fold = () => { try { const el = this.mapRef.current && this.mapRef.current.querySelector('.maplibregl-ctrl-attrib'); if (el) el.classList.remove('maplibregl-compact-show'); } catch (x) { /* rien */ } };
+        this.map.on('load', () => { reveal(); this.fitMap(); setTimeout(fold, 50); }); setTimeout(reveal, 1500);
         this.drawMarkers();
         setTimeout(() => this.map && this.map.resize(), 300);
       } catch (e) { /* la carte ne doit jamais faire tomber l'appli */ }
@@ -792,7 +780,7 @@
         list.forEach((s) => {
           if (!isFinite(s.lat) || !isFinite(s.lng)) return;
           const sel = s.id === this.state.selected, home = s.id === 'home', size = sel ? 28 : home ? 24 : 20;
-          const color = home ? '#151a3b' : s.by ? '#ff4f8b' : (App.CAT_COLORS[s.cat] || '#3f51e6');
+          const color = this.spotColor(s);
           const el = document.createElement('div');
           el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;border-radius:' + (home ? '8px' : '50% 50% 50% 4px') + ';transform:' + (home ? 'none' : 'rotate(-45deg)') + ';background:' + color + ';border:3px solid #ffffff;box-shadow:0 6px 14px rgba(21,26,59,.3)' + (sel ? ',0 0 0 6px rgba(63,81,230,.3)' : '') + ';cursor:pointer;z-index:' + (sel ? 3 : home ? 2 : 1);
           el.setAttribute('role', 'button'); el.setAttribute('aria-label', s.name); el.title = s.name;
@@ -1619,7 +1607,7 @@
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <h2 style=${S.h2 + ';margin:8px 0 4px'}>Plus</h2>
-            ${row('Les spots', (App.SPOTS.length + (st.spots || []).length) + ' adresses autour du lac', I.map, 'var(--pritext)', () => this.go('carte'))}
+            ${row('Les spots', (QL.STATIC_SPOTS.length + (st.spots || []).length) + ' adresses autour du QG', I.map, 'var(--pritext)', () => this.go('carte'))}
             ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
             ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
             ${canEdit && row('Relancer la bande pour les idées', annSub, I.bulb, 'var(--acc)', () => { this.setState({ annError: '', annConfirm: false }); this.openSheet('annonce', null); })}
@@ -1705,47 +1693,55 @@
 
     // ---------------------------------------------------------------- carte
     renderCarte(t) {
-      const st = this.state, all = this.allSpots();
+      const st = this.state, all = this.allSpots(), me = st.me;
       const visible = all.filter((s) => st.cat === 'all' || s.cat === st.cat);
       const sel = st.selected === 'home' ? this.home() : (all.find((s) => s.id === st.selected) || this.home());
-      const cats = [['all', 'Tout']].concat(Object.keys(App.CATS).map((k) => [k, App.CATS[k]]));
-      const d = st.sDraft;
+      const d = st.sDraft, cats = QL.CATS, home = sel.id === 'home';
+      const zoom = st.mapZoom === 'near' && visible.some((s) => QL.distKm(s) <= QL.NEAR_KM) ? 'near' : 'far';
+      const catLabel = (s) => s.id === 'home' ? 'Le QG' : s.by ? 'Adresse de la bande' : (this.catOf(s.cat) || [0, ''])[1];
+      const km = QL.distKm(sel);
+      const pick = (s) => { this.setState({ selected: s.id, mapZoom: s.id === 'home' || QL.distKm(s) <= QL.NEAR_KM ? st.mapZoom : 'far' }); this.panTo(s); };
       return html`<${React.Fragment}>
         <div style="padding:calc(14px + env(safe-area-inset-top)) 20px 20px;color:var(--heroink)">
           <button onClick=${() => this.go('moi')} aria-label="Retour" style=${S.icoBtn + ';margin-left:-10px;color:var(--heroink)'}>${Ico(I.back, 24)}</button>
           <h1 style=${S.h1 + ';margin-top:8px'}>Les bons spots</h1>
+          <p style="margin:6px 0 0;font-size:14px;font-weight:600;color:var(--heroink2)">Autour du QG · 11 → 14 déc.</p>
         </div>
         <div style="min-height:70vh;display:flex;flex-direction:column;gap:18px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
-          <div role="radiogroup" aria-label="Catégorie" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">${cats.map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${st.cat === k} onClick=${() => this.setState({ cat: k, selected: 'home' })} style=${S.chip(st.cat === k, true) + ';flex:none'}>${l}</button>`)}</div>
+          <div role="radiogroup" aria-label="Catégorie" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">${cats.map(([k, l, color]) => { const on = st.cat === k; return html`<button key=${k} role="radio" aria-checked=${on} onClick=${() => { const first = all.find((s) => k === 'all' || s.cat === k); this.setState({ cat: k, selected: k === 'all' ? st.selected : (first ? first.id : 'home'), mapZoom: 'near' }); }} style=${S.chip(on, true) + ';flex:none;display:inline-flex;align-items:center;gap:8px'}><span aria-hidden="true" style=${'width:8px;height:8px;border-radius:50%;background:' + (on ? '#ffffff' : color)}></span>${l}</button>`; })}</div>
           <div style="position:relative;height:300px;border-radius:26px;overflow:hidden;background:var(--bg2);border:1px solid var(--line)">
-            <div ref=${this.mapRef} role="application" aria-label="Carte des spots autour du lac d’Annecy" style="position:absolute;inset:0;opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)"></div>
-            ${st.placing && html`<div style="position:absolute;left:12px;right:60px;top:12px;z-index:5;padding:10px 14px;border-radius:14px;background:var(--pri);color:#ffffff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">Touche la carte pour placer le point<button onClick=${() => this.setState({ placing: false, sBusy: false })} style="min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #ffffff;background:transparent;color:#ffffff;font:inherit;font-weight:700;font-size:13px;cursor:pointer">Annuler</button></div>`}
+            <div ref=${this.mapRef} role="application" aria-label="Carte des spots autour du QG" style="position:absolute;inset:0;opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)"></div>
+            <div role="radiogroup" aria-label="Zoom de la carte" style="position:absolute;top:10px;left:10px;z-index:3;display:flex;gap:2px;padding:3px;border-radius:12px;background:rgba(255,255,255,.92);box-shadow:0 6px 16px rgba(21,26,59,.15)">
+              ${[['near', 'Quartier'], ['far', 'Région']].map(([k, l]) => { const on = zoom === k; return html`<button key=${k} role="radio" aria-checked=${on} onClick=${() => this.setState({ mapZoom: k })} style=${'min-height:36px;padding:0 12px;border-radius:9px;border:0;font:inherit;font-size:12px;font-weight:700;cursor:pointer;background:' + (on ? '#3f51e6' : 'transparent') + ';color:' + (on ? '#ffffff' : '#151a3b')}>${l}</button>`; })}
+            </div>
+            ${st.placing && html`<div style="position:absolute;left:12px;right:60px;bottom:12px;z-index:5;padding:10px 14px;border-radius:14px;background:var(--pri);color:#ffffff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">Touche la carte pour placer le point<button onClick=${() => this.setState({ placing: false, sBusy: false })} style="min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #ffffff;background:transparent;color:#ffffff;font:inherit;font-weight:700;font-size:13px;cursor:pointer">Annuler</button></div>`}
           </div>
           <div style=${S.card + ';display:flex;flex-direction:column;gap:10px;padding:18px'}>
-            <span style="font-size:12px;font-weight:700;color:var(--acctext)">${sel.id === 'home' ? 'Le QG' : (App.CATS[sel.cat] || 'Adresse de la bande')}</span>
+            <span style="font-size:12px;font-weight:700;color:var(--acctext)">${catLabel(sel)}</span>
             <span style="font-size:20px;font-weight:800;line-height:1.2">${sel.name}</span>
             <p style="margin:0;font-size:14px;line-height:1.45;color:var(--ink2)">${sel.desc}</p>
+            ${sel.addr && !home && html`<span style="font-size:13px;color:var(--ink2)">${sel.addr}</span>`}
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-              <span style="font-size:13px;font-weight:700;color:var(--pritext)">${this.travel(sel)}${sel.by ? ' · ajouté par ' + sel.by : ''}</span>
-              <span style="display:flex;gap:6px">
-                ${sel.by && html`<button onClick=${() => this.openSheet('actions', { kind: 'spot', id: sel.id })} aria-label=${'Options de ' + sel.name} style=${S.icoBtn + ';width:42px;height:42px;border-radius:12px;background:var(--bg2)'}>${Dots()}</button>`}
-                <a href=${'https://www.google.com/maps/search/?api=1&query=' + sel.lat + ',' + sel.lng} target="_blank" rel="noopener" style="min-height:42px;padding:0 14px;border-radius:12px;background:var(--pri);color:#ffffff;display:inline-flex;align-items:center;font-size:13px;font-weight:700;text-decoration:none">Itinéraire ↗</a>
+              <span style="display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:13px;font-weight:700;color:var(--pritext)">${this.travel(sel)}</span><span style="font-size:12px;color:var(--ink2)">${home ? 'Tous les trajets partent d’ici' : (km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)) + ' km du QG' + (sel.by ? ' · ajouté par ' + (sel.by === me ? 'toi' : sel.by) : '')}</span></span>
+              <span style="display:flex;gap:6px;flex:none">
+                ${sel.by && html`<button onClick=${() => this.openSheet('actions', { kind: 'spot', id: sel.id })} aria-label=${'Options de ' + sel.name} style=${S.icoBtn + ';border-radius:12px;background:var(--bg2)'}>${Dots()}</button>`}
+                <button onClick=${() => { this.setState({ routeMode: null }); this.openSheet('route', { kind: 'route', id: sel.id }); }} style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-size:14px;font-weight:700;cursor:pointer">${Ico(I.nav, 18, 2.2)}Y aller</button>
               </span>
             </div>
           </div>
           ${st.sOpen ? html`<div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:22px;border:1.5px dashed var(--ink3)">
             <span style="font-size:15px;font-weight:700">Ajouter une adresse</span>
             <input value=${d.name} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { name: e.target.value }) })} placeholder="Nom du lieu" aria-label="Nom du lieu" style=${S.box} />
-            <div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(App.CATS).map((k) => html`<button key=${k} aria-pressed=${d.cat === k} onClick=${() => this.setState({ sDraft: Object.assign({}, d, { cat: k }) })} style=${S.chip(d.cat === k)}>${App.CATS[k]}</button>`)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">${cats.filter((c) => c[0] !== 'all').map(([k, l]) => html`<button key=${k} aria-pressed=${d.cat === k} onClick=${() => this.setState({ sDraft: Object.assign({}, d, { cat: k }) })} style=${S.chip(d.cat === k)}>${l}</button>`)}</div>
             <input value=${d.desc} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { desc: e.target.value }) })} placeholder="Pourquoi on doit y aller" aria-label="Description" style=${S.box} />
             <input value=${d.addr} onInput=${(e) => this.setState({ sDraft: Object.assign({}, d, { addr: e.target.value }) })} placeholder="Adresse (facultatif)" aria-label="Adresse" style=${S.box} />
             <div style="display:flex;gap:8px"><button onClick=${() => this.submitSpot()} disabled=${st.sBusy} style=${S.cta + ';flex:1;min-height:46px;border-radius:14px;font-size:15px'}>${st.sBusy ? 'Recherche…' : 'Ajouter à la carte'}</button><button onClick=${() => this.setState({ sOpen: false, placing: false })} style=${S.ghost + ';min-height:46px;padding:0 16px'}>Annuler</button></div>
           </div>` : html`<button onClick=${() => this.setState({ sOpen: true })} style="min-height:52px;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.plus, 20, 2.4)}Ajouter une adresse</button>`}
           <div style="display:flex;flex-direction:column;gap:6px">
-            ${[this.home()].concat(visible).map((s) => { const on = s.id === sel.id; return html`<button key=${s.id} onClick=${() => { this.setState({ selected: s.id }); this.panTo(s); }} aria-pressed=${on} style=${'display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:16px;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;background:' + (on ? 'var(--prisoft)' : 'var(--bg2)')}>
-              <span aria-hidden="true" style=${'width:10px;height:10px;flex:none;border-radius:50%;background:' + (s.id === 'home' ? '#151a3b' : s.by ? '#ff4f8b' : (App.CAT_COLORS[s.cat] || '#3f51e6'))}></span>
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:14px;font-weight:700">${s.name}</span><span style="font-size:12px;color:var(--ink2)">${s.id === 'home' ? 'Le QG' : (App.CATS[s.cat] || '')}${s.by ? ' · ' + s.by : ''}</span></span>
-              <span style="font-size:12px;color:var(--ink2);text-align:right">${this.travel(s)}</span>
+            ${[this.home()].concat(visible.slice().sort((a, b) => QL.distKm(a) - QL.distKm(b))).map((s) => { const on = s.id === sel.id; return html`<button key=${s.id} onClick=${() => pick(s)} aria-pressed=${on} style=${'display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:16px;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;background:' + (on ? 'var(--prisoft)' : 'var(--bg2)')}>
+              <span aria-hidden="true" style=${'width:10px;height:10px;flex:none;border-radius:50%;background:' + this.spotColor(s)}></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:14px;font-weight:700">${s.name}</span><span style="font-size:12px;color:var(--ink2)">${catLabel(s)}${s.by ? ' · ' + s.by : ''}</span></span>
+              <span style="flex:none;font-size:12px;color:var(--ink2);text-align:right">${this.travel(s)}</span>
             </button>`; })}
           </div>
         </div>
@@ -1858,6 +1854,26 @@
           <//>`}
           <button onClick=${() => this.closeSheet()} style=${S.ghost}>Fermer</button>
         <//>`;
+      }
+      if (st.sheet === 'route' && st.target) {
+        const sp = st.target.id === 'home' ? this.home() : this.allSpots().find((x) => x.id === st.target.id);
+        if (sp) {
+          const t0 = sp.id === 'home' ? { walk: true, label: '' } : QL.spotTime(sp);
+          const walk = st.routeMode ? st.routeMode === 'walk' : t0.walk;
+          const icons = { google: I.map, apple: I.pin, waze: I.car };
+          label = 'Y aller avec…';
+          body = html`<${React.Fragment}>
+            <div style="display:flex;flex-direction:column;gap:4px"><h2 style="margin:0;font-size:20px;font-weight:800">Y aller avec…</h2><span style="font-size:14px;color:var(--ink2)">${sp.name}${t0.label ? ' · ' + t0.label.replace('≈ ', '') : ''}</span></div>
+            <div role="radiogroup" aria-label="Moyen de transport" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:16px;background:var(--bg2)">
+              ${[['walk', 'À pied'], ['car', 'En voiture']].map(([k, l]) => { const on = (k === 'walk') === walk; return html`<button key=${k} role="radio" aria-checked=${on} onClick=${() => this.setState({ routeMode: k })} style=${'min-height:44px;border-radius:12px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'transparent') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 4px 12px var(--shadow)' : 'none')}>${l}</button>`; })}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              ${QL.routeLinks(sp, walk).map((a) => html`<a key=${a.key} href=${a.url} target="_blank" rel="noopener" style="display:flex;align-items:center;gap:14px;min-height:60px;padding:0 14px 0 10px;border-radius:16px;background:var(--bg2);color:var(--ink);text-decoration:none;font-size:15px;font-weight:700"><span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 40) + ';border-radius:12px'}>${Ico(icons[a.key] || I.nav, 20)}</span><span style="flex:1">${a.name}</span>${Ico(I.out, 18, 2, 'color:var(--ink3)')}</a>`)}
+              <button onClick=${() => this.copy(sp.addr || (sp.lat + ', ' + sp.lng), 'spot')} style="display:flex;align-items:center;gap:14px;min-height:60px;padding:0 14px 0 10px;border-radius:16px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;font-size:15px;font-weight:700;cursor:pointer"><span aria-hidden="true" style=${S.tile('var(--bg2)', 'var(--ink2)', 40) + ';border-radius:12px'}>${Ico(I.copy, 20)}</span>${st.copied === 'spot' ? 'Adresse copiée' : 'Copier l’adresse'}</button>
+            </div>
+            <button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button>
+          <//>`;
+        }
       }
       if (st.sheet === 'actions' && info) {
         const x = info.item;
