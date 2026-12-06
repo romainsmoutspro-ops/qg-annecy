@@ -76,3 +76,18 @@ export async function sendToBand(message) {
   }));
   return stats;
 }
+
+// Annonce « propose tes idées » : une seule fois en tout, aux téléphones abonnés.
+// Envoi immédiat (notify.mjs, bouton de l'orga dans Moi) ou planifié (annonce-idees.mjs).
+// La ligne info « annonce-idees » garde l'état (planned / sent) : l'appli l'affiche dans Moi et
+// dans la liste Activité.
+export const ANNONCE_IDEES = { title: 'Le QG', body: 'Une idée pour le week-end ? Ajoute-la au programme, la bande votera.', tag: 'annonce-idees', url: './?ecran=idee' };
+export async function sendIdees(by) {
+  if (!(await claim('annonce:idees'))) return { skipped: 'déjà envoyée' };
+  const stats = await sendToBand(() => ANNONCE_IDEES);
+  let row = {};
+  try { row = (await getItems('info', ['annonce-idees']))[0] || {}; } catch (e) { /* on repart de zéro */ }
+  const data = Object.assign({}, row, { id: 'annonce-idees', status: 'sent', sentAt: Date.now(), sentBy: by || row.by || '', sent: stats.sent });
+  await db('qg_items?on_conflict=kind,id', { method: 'POST', body: JSON.stringify([{ kind: 'info', id: 'annonce-idees', data, sort: 0, updated_at: new Date().toISOString() }]), headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+  return stats;
+}

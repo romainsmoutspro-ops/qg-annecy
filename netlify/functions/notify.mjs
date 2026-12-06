@@ -2,7 +2,7 @@
 // L'appli appelle POST /.netlify/functions/notify avec { kind, ids } juste après avoir enregistré
 // une photo, une dinguerie ou une dépense. On ne fait pas confiance au contenu envoyé : on relit
 // l'élément dans la base, on vérifie qu'il est récent et pas déjà notifié, puis on prévient la bande.
-import { ready, json, getItems, claim, sendToBand, eur, cut } from '../lib/push.mjs';
+import { ready, json, getItems, claim, sendToBand, sendIdees, eur, cut } from '../lib/push.mjs';
 
 const RECENT_MS = 15 * 60 * 1000; // un élément plus vieux que 15 min ne déclenche plus rien
 
@@ -34,6 +34,8 @@ export default async (req) => {
 
     // Annonces de l'orga : le texte est écrit ici, personne ne peut envoyer un message libre.
     // Chaque annonce ne part qu'une fois par jour ; persons limite éventuellement les destinataires.
+    // « Propose tes idées » : une seule fois en tout (pas une fois par jour).
+    if (kind === 'annonce' && body.id === 'idees') return json(200, await sendIdees(String(body.by || '').slice(0, 60)));
     if (kind === 'annonce') {
       const a = ANNONCES[String(body.id || '')];
       if (!a) return json(400, { error: 'annonce inconnue' });

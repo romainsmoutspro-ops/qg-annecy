@@ -208,7 +208,7 @@
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
         tuto: null, tutoBox: null,
-        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: ''
+        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: '', annWhen: '2026-12-12T10:00', annError: '', annConfirm: false
       };
     }
 
@@ -242,7 +242,7 @@
       const t = TINTS[(i < 0 ? (name || '?').charCodeAt(0) : i) % TINTS.length];
       return { bg: t[0], fg: t[1], initial: ((p && p.name) || name || '?').charAt(0).toUpperCase(), photo: (p && p.photo) || '' };
     }
-    fmtTime(t) { return t ? t.replace(':', ' h ').replace(/ h 00$/, ' h') : ''; }
+    fmtTime(t) { return t ? t.replace(/^0(\d)/, '$1').replace(':', ' h ').replace(/ h 00$/, ' h') : ''; }
     eur(n) { return (n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
     ago(at) {
       if (!at || at < 1e12) return 'avant le week-end';
@@ -831,6 +831,37 @@
       this.setState({ infosEdit: false, infosDraft: null });
     }
 
+    // ---------- notification « propose tes idées » (orga) ----------
+    // Une seule fois en tout. Envoi immédiat (fonction notify) ou planifié pendant le week-end
+    // (fonction annonce-idees, qui passe tous les quarts d'heure du 11 au 14 décembre).
+    annonceRow() { return (this.state.info || []).find((x) => x.id === 'annonce-idees') || { id: 'annonce-idees', status: 'none' }; }
+    annWhenLabel(ms) { return this.fd(new Date(ms), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    saveAnnonce(patch) {
+      const rest = (this.state.info || []).filter((x) => x.id !== 'annonce-idees');
+      return this.commit('info', rest.concat(Object.assign({}, this.annonceRow(), patch, { id: 'annonce-idees', by: this.state.me || '' })));
+    }
+    planAnnonce() {
+      const at = Date.parse(this.state.annWhen + ':00+01:00');
+      if (!QL.annonceTimeOk(at)) return this.setState({ annError: 'Choisis un moment pendant le week-end : du vendredi 11 à 8 h au lundi 14 à 20 h.' });
+      if (at < Date.now()) return this.setState({ annError: 'Ce moment est déjà passé.' });
+      this.saveAnnonce({ status: 'planned', at });
+      this.flash('Notification planifiée. Elle partira dans le quart d’heure qui suit.');
+      this.closeSheet();
+    }
+    async sendAnnonce() {
+      if (!this.state.annConfirm) return this.setState({ annConfirm: true });
+      if (!this.store.remote) { this.setState({ annConfirm: false }); this.flash('Mode test : rien n’est envoyé.'); return this.closeSheet(); }
+      this.setState({ busy: true });
+      try {
+        const r = await fetch('/.netlify/functions/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'annonce', id: 'idees', by: this.state.me }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'envoi');
+        this.flash(j.skipped ? 'Déjà envoyée : elle ne part qu’une fois.' : 'Envoyée à ' + (j.sent || 0) + ' téléphone' + ((j.sent || 0) > 1 ? 's' : '') + '.');
+        this.closeSheet();
+      } catch (e) { this.flash('Envoi impossible pour l’instant. Réessaie dans un moment.'); }
+      this.setState({ busy: false, annConfirm: false });
+    }
+
     // ---------- notifications ----------
     pushSupported() { return !!(CFG.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
     // Demande l'autorisation (doit partir directement du toucher), puis abonne ce téléphone dans la base.
@@ -1144,7 +1175,8 @@
       const day24 = st.now - 864e5;
       const fresh = new Set(all.filter((x) => x.at > day24).map((x) => x.by));
       const activity = all.filter((x) => x.at > 1e12 && x.by !== me);
-      const unread = activity.some((x) => x.at > st.lastSeen);
+      const annSent = this.annonceRow();
+      const unread = activity.some((x) => x.at > st.lastSeen) || (annSent.status === 'sent' && annSent.sentAt > st.lastSeen);
       const quotesByLikes = st.quotes.slice().sort((a, b) => (b.likes || []).length - (a.likes || []).length);
       const topQuote = quotesByLikes.length && (quotesByLikes[0].likes || []).length ? quotesByLikes[0].id : null;
       const days = this.dayList();
@@ -1537,6 +1569,8 @@
       const myPhotos = st.photos.filter((x) => x.by === me), myQuotes = st.quotes.filter((x) => (x.by || x.author) === me);
       const cultes = myPhotos.concat(myQuotes).reduce((a, x) => a + (x.likes || []).length, 0);
       const info = this.infoRow(), canEdit = !!(p && p.orga), d = st.infosDraft || info;
+      const ann = this.annonceRow();
+      const annSub = ann.status === 'sent' ? 'Envoyée ' + this.ago(ann.sentAt) : ann.status === 'planned' ? 'Planifiée : ' + this.annWhenLabel(ann.at) : 'La notif « propose tes idées », une seule fois';
       const copyLabel = (key, base) => st.copied === key ? 'Copié' : base;
       const row = (label, sub, icon, color, onClick, sw) => html`<button onClick=${onClick} role=${sw === undefined ? undefined : 'switch'} aria-checked=${sw === undefined ? undefined : sw} style="display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:18px;border:0;background:var(--bg2);color:var(--ink);font:inherit;text-align:left;cursor:pointer">
         <span aria-hidden="true" style=${S.tile('var(--card)', color, 42) + ';border-radius:14px'}>${Ico(icon, 22)}</span>
@@ -1588,6 +1622,7 @@
             ${row('Les spots', (App.SPOTS.length + (st.spots || []).length) + ' adresses autour du lac', I.map, 'var(--pritext)', () => this.go('carte'))}
             ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
             ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
+            ${canEdit && row('Relancer la bande pour les idées', annSub, I.bulb, 'var(--acc)', () => { this.setState({ annError: '', annConfirm: false }); this.openSheet('annonce', null); })}
             ${row('Mode sombre', st.dark ? 'Activé' : 'Désactivé', I.moon, 'var(--pritext)', () => { this.save('dark', !st.dark); this.setState({ dark: !st.dark }); }, !!st.dark)}
             ${!this.isStandalone() && row('Installer l’appli', 'Le mode d’emploi animé', I.download, 'var(--pritext)', () => this.setState({ screen: 'onb', onbStep: 1, onbReturn: 'moi', demoStep: 0 }))}
             ${phase === 'live' && row('Revoir l’ouverture du QG', 'L’animation du vendredi 16 h', I.replay, 'var(--acc)', () => this.startAnim('live'))}
@@ -1725,9 +1760,10 @@
       if (st.sheet === 'notifs') {
         label = 'Activité';
         const { all } = this.feedItems();
-        const acts = all.filter((x) => x.at > 1e12).sort((a, b) => b.at - a.at).slice(0, 8);
-        const txt = (x) => x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.title : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
-        const ico = { photo: I.image, quote: I.quote, idea: I.bulb, expense: I.euro };
+        const ann = this.annonceRow();
+        const acts = all.filter((x) => x.at > 1e12).concat(ann.status === 'sent' && ann.sentAt ? [{ kind: 'annonce', at: ann.sentAt, by: '', item: {} }] : []).sort((a, b) => b.at - a.at).slice(0, 8);
+        const txt = (x) => x.kind === 'annonce' ? 'Le QG' + NB + ': une idée pour le week-end' + NB + '? Ajoute-la au programme, la bande votera.' : x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.title : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
+        const ico = { photo: I.image, quote: I.quote, idea: I.bulb, expense: I.euro, annonce: I.bell };
         body = html`<${React.Fragment}>
           <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-size:20px;font-weight:800">Activité de la bande</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">5 notifs max par jour</span></div>
           ${acts.map((x, i) => html`<div key=${i} style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--bg2)"><span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(ico[x.kind], 20)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.35"><span style="font-size:14px;font-weight:600">${txt(x)}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}</span></span></div>`)}
@@ -1796,6 +1832,31 @@
           ${st.payError && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${st.payError}</p>`}
           <button onClick=${() => this.savePay()} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer le remboursement</button>
           <button onClick=${() => this.closeSheet()} style="min-height:48px;border-radius:16px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Annuler</button>
+        <//>`;
+      }
+      if (st.sheet === 'annonce') {
+        const a = this.annonceRow(), sent = a.status === 'sent', planned = a.status === 'planned';
+        label = 'Relancer la bande pour les idées';
+        body = html`<${React.Fragment}>
+          <h2 style="margin:0;font-size:20px;font-weight:800">Relancer la bande pour les idées</h2>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--bg2)">
+            <span aria-hidden="true" style="width:38px;height:38px;flex:none;border-radius:11px;background:#3f51e6;color:#ffffff;display:grid;place-items:center">${Ico(I.snow, 20)}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="font-size:12px;font-weight:700">Le QG</span><span style="font-size:13px;color:var(--ink2)">Une idée pour le week-end${NB}? Ajoute-la au programme, la bande votera.</span></span>
+          </div>
+          <p style="margin:0;font-size:14px;line-height:1.45;color:var(--ink2)">Une seule fois, aux téléphones qui ont activé les notifications (5 max par jour). Un toucher ouvre le programme avec « Idée à voter » prêt.</p>
+          ${sent ? html`<p style="margin:0;padding:14px;border-radius:16px;background:var(--prisoft);color:var(--pritext);font-size:14px;font-weight:700">Envoyée ${this.ago(a.sentAt)}${a.sent != null ? ' à ' + a.sent + ' téléphone' + (a.sent > 1 ? 's' : '') : ''}. Elle ne peut plus repartir.</p>` : html`<${React.Fragment}>
+            ${planned && html`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:var(--prisoft)"><span style="font-size:14px;font-weight:700;color:var(--pritext)">Planifiée${NB}: ${this.annWhenLabel(a.at)}</span><button onClick=${() => { this.saveAnnonce({ status: 'none', at: null }); this.flash('Planification annulée.'); }} style="min-height:44px;padding:0 12px;border-radius:12px;border:0;background:var(--card);color:var(--acctext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">Annuler</button></div>`}
+            <button onClick=${() => { if (!st.busy) this.sendAnnonce(); }} disabled=${st.busy} style=${'min-height:54px;border-radius:18px;border:0;font:inherit;font-weight:700;font-size:16px;cursor:pointer;color:#ffffff;background:' + (st.annConfirm ? '#d42a6a' : 'var(--pri)')}>${st.busy ? 'Envoi…' : st.annConfirm ? 'Oui, envoyer à toute la bande' : 'Envoyer maintenant'}</button>
+            <div style="display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:18px;border:1.5px dashed var(--ink3)">
+              <span style=${S.label}>Ou planifier pendant le week-end (du ven. 11, 8 h, au lun. 14, 20 h)</span>
+              <div style="display:flex;gap:8px;align-items:center">
+                <input type="datetime-local" value=${st.annWhen} min="2026-12-11T08:00" max="2026-12-14T20:00" step="900" onChange=${(e) => this.setState({ annWhen: e.target.value, annError: '' })} aria-label="Date et heure d’envoi" style=${S.box + ';flex:1;min-width:0;font-size:15px'} />
+                <button onClick=${() => this.planAnnonce()} style="min-height:46px;padding:0 14px;border-radius:14px;border:0;background:var(--bg2);color:var(--pritext);font:inherit;font-weight:700;font-size:14px;cursor:pointer">${planned ? 'Changer' : 'Planifier'}</button>
+              </div>
+            </div>
+            ${st.annError && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${st.annError}</p>`}
+          <//>`}
+          <button onClick=${() => this.closeSheet()} style=${S.ghost}>Fermer</button>
         <//>`;
       }
       if (st.sheet === 'actions' && info) {
