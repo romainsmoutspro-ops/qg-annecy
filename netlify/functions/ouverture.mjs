@@ -1,4 +1,4 @@
-// QG Annecy : rappel automatique une heure avant l'ouverture du QG.
+// Le QG : rappel automatique une heure avant l'ouverture du QG.
 // Tâche planifiée Netlify : le 11 décembre à 14 h UTC, soit 15 h à Annecy (ouverture à 16 h).
 import { ready, getItems, claim, sendToBand, parisDay } from '../lib/push.mjs';
 

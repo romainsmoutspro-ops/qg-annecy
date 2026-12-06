@@ -1,4 +1,4 @@
-// QG Annecy : notification après une publication.
+// Le QG : notification après une publication.
 // L'appli appelle POST /.netlify/functions/notify avec { kind, ids } juste après avoir enregistré
 // une photo, une dinguerie ou une dépense. On ne fait pas confiance au contenu envoyé : on relit
 // l'élément dans la base, on vérifie qu'il est récent et pas déjà notifié, puis on prévient la bande.
@@ -28,7 +28,7 @@ export default async (req) => {
       const person = String(body.person || '').slice(0, 60);
       if (!person) return json(400, { error: 'prénom manquant' });
       if (!(await claim('test:' + person + ':' + Math.floor(Date.now() / 600000)))) return json(200, { skipped: 'déjà testé il y a moins de 10 min' });
-      const stats = await sendToBand((p) => p === person ? { title: 'QG Annecy', body: 'Les notifications marchent. À très vite au QG' + ' !', tag: 'test' } : null);
+      const stats = await sendToBand((p) => p === person ? { title: 'Le QG', body: 'Les notifications marchent. À très vite au QG' + ' !', tag: 'test' } : null);
       return json(200, stats);
     }
 

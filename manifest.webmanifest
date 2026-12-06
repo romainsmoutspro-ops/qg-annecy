@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "QG Annecy · Opération Reblochon",
-  "short_name": "QG Annecy",
-  "description": "Le QG du week-end à Annecy : programme, la bande, tricount, photos, dingueries, carte et playlist.",
+  "name": "Le QG",
+  "short_name": "Le QG",
+  "description": "Le QG de l’Opération Reblochon, le week-end à Annecy : programme, la bande, tricount, photos, dingueries, spots et playlist.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

@@ -1,4 +1,4 @@
-// QG Annecy : service worker de l'appli installée.
+// Le QG : service worker de l'appli installée.
 // But : que l'appli s'ouvre même avec un mauvais réseau en montagne.
 // - Nos fichiers (page, scripts, photo du hero, icônes) : réseau d'abord, pour qu'une mise à
 //   jour poussée sur Netlify arrive tout de suite ; le cache ne sert que si le réseau ne
@@ -6,19 +6,47 @@
 // - Bibliothèques versionnées (unpkg, jsdelivr) et polices Google : cache d'abord.
 // - Tout le reste (Supabase, tuiles de la carte, météo) ne passe jamais par ce cache :
 //   les données partagées viennent toujours de la base.
-const CACHE = 'qg-annecy-v2';
-const SHELL = ['./', 'index.html', 'qg-app.js', 'qg-store.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const VERSION = 3; // à augmenter à chaque mise en ligne qui doit arriver sur tous les téléphones
+const CACHE = 'le-qg-v' + VERSION;
+const SHELL = ['./', 'index.html', 'qg-logic.js', 'qg-app.js', 'qg-store.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 const CDN = ['https://unpkg.com/', 'https://cdn.jsdelivr.net/', 'https://fonts.googleapis.com/', 'https://fonts.gstatic.com/'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
+// Mise à jour : on vide les anciens caches, on prend la main sur les pages ouvertes, puis on
+// demande à chaque page sa version.
+// - Pas de réponse : la page vient d'une ancienne version (avant la v3), qui ne sait pas se
+//   recharger seule. On la recharge.
+// - Version plus ancienne que ce service worker : on lui dit de se recharger ; elle attend un
+//   moment calme (pas de formulaire ouvert) pour le faire (voir __qgSafeReload dans qg-app.js).
+// - Version à jour : rien à faire.
+function askVersion(client) {
+  return new Promise((resolve) => {
+    try {
+      const ch = new MessageChannel();
+      const t = setTimeout(() => resolve(0), 1500);
+      ch.port1.onmessage = (ev) => { clearTimeout(t); resolve((ev.data && ev.data.version) || 0); };
+      client.postMessage({ type: 'qg-version?' }, [ch.port2]);
+    } catch (x) { resolve(0); }
+  });
+}
+function reloadOldPages() {
+  return self.clients.matchAll({ type: 'window' }).then((list) => Promise.all(list.map((c) => askVersion(c).then((v) => {
+    if (v >= VERSION) return null;
+    if (v > 0) { try { c.postMessage({ type: 'qg-reload', version: VERSION }); } catch (x) { /* rien */ } return null; }
+    return 'navigate' in c ? c.navigate(c.url).catch(() => null) : null;
+  }))));
+}
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+      .then(() => reloadOldPages())
+      .catch(() => null)
   );
 });
 
@@ -55,7 +83,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'QG Annecy', {
+  e.waitUntil(self.registration.showNotification(d.title || 'Le QG', {
     body: d.body || '',
     icon: 'icons/icon-192.png',
     badge: 'icons/badge-96.png',

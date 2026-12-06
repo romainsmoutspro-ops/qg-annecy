@@ -1,4 +1,4 @@
-// QG Annecy : application façon réseau social (portage du canevas « Version réseau social »).
+// Le QG : application façon réseau social (portage du canevas « Version réseau social »).
 // React 18 + htm, sans étape de build. Les données partagées passent par QGStore (Supabase).
 // Les formats de données de la v1 sont conservés : rien n'est perdu en passant à cette version.
 (function () {
@@ -295,6 +295,18 @@
       this.runAnims();
       this.syncDemo();
       if (!this.load('base', null)) this.locateBase();
+      // Nouvelle version en ligne : le service worker la signale, on recharge au premier moment calme.
+      window.__qgSafeReload = () => { this.pendingReload = true; this.tryReload(); };
+      if (window.__qgUpdateReady) this.pendingReload = true;
+    }
+    // Calme = rien en cours de saisie ni d'envoi, aucune fenêtre ouverte. Sinon on réessaie plus tard.
+    tryReload() {
+      if (!this.pendingReload) return;
+      const st = this.state, el = document.activeElement;
+      const typing = !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || st.pop || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
+      this.pendingReload = false;
+      try { location.reload(); } catch (e) { /* rien */ }
     }
     componentWillUnmount() {
       clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT);
@@ -317,6 +329,7 @@
       this.applyChrome();
       this.runAnims();
       this.syncDemo();
+      if (this.pendingReload) this.tryReload();
     }
     tick() {
       this.setState({ now: Date.now() });
@@ -803,7 +816,7 @@
             <svg aria-hidden="true" data-rise="0" width="390" height="190" viewBox="0 0 390 190" style="position:absolute;left:-20px;bottom:270px;opacity:.35"><path d="M0 190 70 70l40 50 60-100 70 90 50-60 100 140z" fill="#ffffff" /></svg>
             <svg aria-hidden="true" data-rise="1" width="390" height="150" viewBox="0 0 390 150" style="position:absolute;left:-10px;bottom:250px"><path d="M0 150 90 40l35 40 55-70 80 110 45-45 85 115z" fill="#ffffff" opacity=".9" /><path d="m180 10 18 24-12-4-10 12-8-10-12 6z" fill="#e7eefc" /></svg>
             <span aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:360px;background:linear-gradient(180deg,rgba(42,60,201,0) 0%,rgba(42,60,201,.96) 22%,#2a3cc9 40%,#1f2fb8 100%)"></span>
-            <span aria-hidden="true" style="position:relative;width:52px;height:52px;border-radius:18px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I.snow, 28)}</span>
+            <span style="position:relative;display:inline-flex;align-items:center;gap:12px"><span aria-hidden="true" style="width:52px;height:52px;border-radius:18px;background:rgba(255,255,255,.2);display:grid;place-items:center">${Ico(I.snow, 28)}</span><span style="font-size:20px;font-weight:800;letter-spacing:-0.01em">Le QG</span></span>
             <h1 style="position:relative;margin:0;font-size:38px;font-weight:800;line-height:1.02;letter-spacing:-0.03em">Opération Reblochon</h1>
             <p style="position:relative;margin:0;font-size:16px;line-height:1.45;color:#eef0ff">Le QG de la bande pour le week-end au ski à Annecy.</p>
             <span style="position:relative;align-self:flex-start;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.2);font-size:13px;font-weight:700">11 → 14 déc. · Annecy</span>
@@ -841,7 +854,7 @@
                   : html`<div style=${'position:absolute;right:6px;top:34px;width:120px;padding:6px;border-radius:12px;background:#ffffff;box-shadow:0 8px 24px rgba(21,26,59,.2);transform-origin:top right;transition:opacity .3s,transform .3s;display:flex;flex-direction:column;gap:4px;font-size:9px;font-weight:700;color:#151a3b;opacity:' + (ds === 2 ? 1 : 0) + ';transform:scale(' + (ds === 2 ? 1 : 0.85) + ')'}><span style="padding:7px">Nouvel onglet</span><span style="padding:7px">Partager</span><span style=${'padding:7px;border-radius:8px;transition:background .3s;background:' + rowBg + ';color:' + rowFg}>Installer l’application</span></div>`}
                 <div style=${'position:absolute;inset:0;background:linear-gradient(170deg,#7c8cff,#ff9bbd);transition:opacity .4s;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:28px 12px;align-content:start;opacity:' + (ds === 3 ? 1 : 0)}>
                   ${[0, 1, 2, 3, 4, 5].map((i) => html`<span key=${i} style="aspect-ratio:1;border-radius:9px;background:rgba(255,255,255,.45)"></span>`)}
-                  <span style="display:flex;flex-direction:column;align-items:center;gap:3px"><span style=${'width:100%;aspect-ratio:1;border-radius:9px;background:#3f51e6;color:#ffffff;display:grid;place-items:center;transition:transform .45s cubic-bezier(.3,1.6,.5,1);transform:scale(' + (ds === 3 ? 1 : 0.2) + ')'}>${Ico(I.snow, 16)}</span><span style="font-size:6px;font-weight:700;color:#ffffff;white-space:nowrap">QG Annecy</span></span>
+                  <span style="display:flex;flex-direction:column;align-items:center;gap:3px"><span style=${'width:100%;aspect-ratio:1;border-radius:9px;background:#3f51e6;color:#ffffff;display:grid;place-items:center;transition:transform .45s cubic-bezier(.3,1.6,.5,1);transform:scale(' + (ds === 3 ? 1 : 0.2) + ')'}>${Ico(I.snow, 16)}</span><span style="font-size:6px;font-weight:700;color:#ffffff;white-space:nowrap">Le QG</span></span>
                 </div>
                 <span style=${'position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(63,81,230,.28);border:2px solid #3f51e6;transition:left .55s cubic-bezier(.3,.8,.3,1),top .55s cubic-bezier(.3,.8,.3,1),transform .2s,opacity .3s;left:' + fPos[ds][0] + ';top:' + fPos[ds][1] + ';transform:scale(' + (ds === 1 ? 0.7 : 1) + ');opacity:' + (ds === 3 ? 0 : 1)}></span>
               </div>
@@ -884,7 +897,7 @@
           <div style="display:flex;flex-direction:column;gap:8px">
             ${[['Margaud a posté une photo au Pont des Amours', '14:02'], ['Karla a ajouté une dépense · ta part 9,60 €', '17:45'], ['Le QG ouvre dans 1 h. Les clés sont prêtes.', '15:00']].map(([text, time], i) => html`<div key=${i} data-slide=${i} style="display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 20px var(--shadow)">
               <span aria-hidden="true" style="width:38px;height:38px;flex:none;border-radius:11px;background:#3f51e6;color:#ffffff;display:grid;place-items:center">${Ico(I.snow, 20)}</span>
-              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>QG Annecy</span><span style="font-weight:500;color:var(--ink2)">${time}</span></span><span style="font-size:13px;color:var(--ink2)">${text}</span></span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.3"><span style="display:flex;justify-content:space-between;font-size:12px;font-weight:700"><span>Le QG</span><span style="font-weight:500;color:var(--ink2)">${time}</span></span><span style="font-size:13px;color:var(--ink2)">${text}</span></span>
             </div>`)}
           </div>
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
@@ -1033,7 +1046,7 @@
           ${live && flakes.map((f, i) => html`<span key=${i} aria-hidden="true" data-flake="1" data-fall="300" data-dur=${f.dur} data-dx=${f.dx} style=${`position:absolute;left:${f.x}px;top:-10px;width:${f.s}px;height:${f.s}px;border-radius:50%;background:#ffffff;opacity:${f.o}`}></span>`)}
           <div style="position:relative;display:flex;flex-direction:column;gap:22px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-              <div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style=${S.tile(t.tileBg, t.tileFg, 40) + ';border-radius:14px'}>${Ico(I.snow, 22)}</span><span style="display:flex;flex-direction:column;line-height:1.2"><span style="font-weight:800;font-size:15px">QG Annecy</span><span style="font-size:12px;font-weight:600;color:var(--heroink2)">${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Terminé' : '11 → 14 déc.'}</span></span></div>
+              <div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style=${S.tile(t.tileBg, t.tileFg, 40) + ';border-radius:14px'}>${Ico(I.snow, 22)}</span><span style="display:flex;flex-direction:column;line-height:1.2"><span style="font-weight:800;font-size:15px">Le QG</span><span style="font-size:12px;font-weight:600;color:var(--heroink2)">${phase === 'live' ? 'En direct' : phase === 'fini' ? 'Terminé' : '11 → 14 déc.'}</span></span></div>
               <div style="display:flex;align-items:center;gap:8px">
                 <button onClick=${() => { const n = Date.now(); this.save('lastSeen', n); this.setState({ lastSeen: n }); this.openSheet('notifs', null); }} aria-label=${unread ? 'Activité, nouveautés' : 'Activité'} style="position:relative;width:44px;height:44px;border-radius:50%;border:0;background:var(--herosoft);color:var(--heroink);display:grid;place-items:center;cursor:pointer">${Ico(I.bell, 22)}${unread && html`<span style="position:absolute;top:10px;right:11px;width:9px;height:9px;border-radius:50%;background:#ff4f8b;border:2px solid #ffffff"></span>`}</button>
                 <button onClick=${() => this.go('moi')} aria-label="Mon profil" style="width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer">${Av(meAv, 44, 17)}</button>

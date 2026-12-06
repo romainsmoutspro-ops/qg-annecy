@@ -1,4 +1,4 @@
-// QG Annecy : boîte à outils commune aux fonctions de notification.
+// Le QG : boîte à outils commune aux fonctions de notification.
 // Les téléphones abonnés sont dans la table privée qg_push de Supabase ; on y accède avec la clé
 // secrète du projet (variable SUPABASE_SERVICE_ROLE_KEY dans Netlify, jamais dans le code).
 import webpush from 'web-push';
@@ -61,7 +61,7 @@ export async function sendToBand(message) {
     if (!msg) { stats.skipped++; return; }
     const count = s.sent_day === today ? s.sent_count : 0;
     if (count >= MAX_PER_DAY) { stats.capped++; return; }
-    const payload = JSON.stringify({ title: msg.title || 'QG Annecy', body: msg.body || '', tag: msg.tag || '', url: msg.url || './' });
+    const payload = JSON.stringify({ title: msg.title || 'Le QG', body: msg.body || '', tag: msg.tag || '', url: msg.url || './' });
     try {
       await webpush.sendNotification(s.sub, payload, { TTL: 6 * 3600, urgency: 'normal', vapidDetails: vapid });
       stats.sent++;
