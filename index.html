@@ -99,7 +99,7 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
   //   (ancienne version de l'appli) est rechargée par lui.
   // - Cette page-ci répond, puis se recharge elle-même dès que c'est sans risque
   //   (pas de formulaire ou de fenêtre ouverte), quand une nouvelle version prend la main.
-  window.QG_VERSION = 5;
+  window.QG_VERSION = 6;
   if ('serviceWorker' in navigator) {
     // Le service worker demande la version de la page à chaque mise à jour (voir sw.js).
     // S'il est plus récent, il demande un rechargement, que l'appli fait au premier moment calme.
@@ -127,9 +127,9 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
 <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
-<script src="qg-logic.js?v=5"></script>
-<script src="qg-media.js?v=5"></script>
-<script src="qg-store.js?v=5"></script>
-<script src="qg-app.js?v=5"></script>
+<script src="qg-logic.js?v=6"></script>
+<script src="qg-media.js?v=6"></script>
+<script src="qg-store.js?v=6"></script>
+<script src="qg-app.js?v=6"></script>
 </body>
 </html>

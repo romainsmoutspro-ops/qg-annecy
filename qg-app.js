@@ -96,6 +96,7 @@
     walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
     nav: 'M3 11 21 3l-8 18-2-8z',
     play: 'M8 5.5v13l11-6.5z',
+    gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 2 4.5 3.5 6.5 7M12 7c3-5 7.5-3.5 5.5 0',
     chat: 'M4 20l1.3-3.9A8 8 0 1 1 8 19zM9 10h6M9 13.5h4',
     wheel: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
     car: 'M5 17h14M6.5 17l1.6-5.2A2 2 0 0 1 10 10.4h4a2 2 0 0 1 1.9 1.4L17.5 17M5 17v2M19 17v2M8 14.5h.01M16 14.5h.01',
@@ -260,7 +261,7 @@
         slotDraft: '', plDraft: '', tTitle: '', tArtist: '',
         anim: null, animStage: 0, phaseOverride: null, timeEdit: '', installHelp: false,
         tuto: null, tutoBox: null,
-        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: '', annWhen: '2026-12-12T10:00', annError: '', annConfirm: false, wheel: { rot: 0, spinning: false, result: null, names: [] }
+        evDraft: null, evError: '', evConfirm: false, pop: null, payDraft: null, payError: '', annWhen: '2026-12-12T10:00', annError: '', annConfirm: false, santa: { step: 'duo', stage: 0, shown: false, data: null, err: '' }, santaConfirm: false, wheel: { rot: 0, spinning: false, result: null, names: [] }
       };
     }
 
@@ -359,12 +360,12 @@
       if (!this.pendingReload) return;
       const st = this.state, el = document.activeElement;
       const typing = !!(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || (st.pop && st.pop.open) || (st.wheel && st.wheel.spinning) || typing || ['publier', 'onb', 'profil'].includes(st.screen)) return;
+      if (st.sheet || st.busy || st.anim || st.lightbox || st.infosEdit || st.tuto != null || (st.pop && st.pop.open) || (st.wheel && st.wheel.spinning) || typing || ['publier', 'onb', 'profil'].includes(st.screen) || (st.screen === 'santa' && st.santa.step !== 'recap')) return;
       this.pendingReload = false;
       try { location.reload(); } catch (e) { /* rien */ }
     }
     componentWillUnmount() {
-      clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT); clearTimeout(this.wheelT);
+      clearInterval(this.timer); clearInterval(this.demoT); clearTimeout(this.toastT); clearTimeout(this.toastOutT); clearTimeout(this.sheetT); clearTimeout(this.lbT); clearTimeout(this.mapT); clearTimeout(this.copyT); clearTimeout(this.wheelT); clearTimeout(this.santaT);
       this.clearAnim();
       window.removeEventListener('keydown', this.onKey);
       document.removeEventListener('visibilitychange', this.onVis); clearTimeout(this.popT);
@@ -425,7 +426,7 @@
       if (p === 'fini' && !this.load('seenFin', false)) { this.save('seenFin', true); this.startAnim('fin'); }
     }
     applyChrome() {
-      const t = this.theme();
+      const t = { app: this.state.screen === 'santa' ? (this.state.santa.step === 'recap' ? '#1b2254' : '#151a3b') : this.theme().app };
       try {
         if (document.body.style.background !== t.app) document.body.style.background = t.app;
         const m = document.querySelector('meta[name="theme-color"]');
@@ -447,6 +448,17 @@
       fresh('[data-slide]').forEach((el) => go(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 250 + Number(el.getAttribute('data-slide')) * 260, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
       fresh('[data-rise]').forEach((el) => go(el, [{ transform: 'translateY(90px)' }, { transform: 'none' }], { duration: 1000, delay: Number(el.getAttribute('data-rise')) * 180, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
       fresh('[data-pulse]').forEach((el) => go(el, [{ transform: 'scale(1)', opacity: 0.8 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 1300, iterations: Infinity, easing: 'ease-out' }));
+      // Secret Santa : neige, paquet qui remue, duo qui se rejoint, révélation, confettis.
+      const out = 'cubic-bezier(.2,.8,.2,1)', spring = 'cubic-bezier(.3,1.5,.5,1)';
+      fresh('[data-sflake]').forEach((el) => {
+        const y = el.offsetTop, dur = Number(el.getAttribute('data-sflake')) || 12000, H = (el.offsetParent && el.offsetParent.clientHeight) || 844;
+        go(el, [{ transform: 'translateY(' + (-y - 20) + 'px)' }, { transform: 'translateY(' + (H + 20 - y) + 'px)' }], { duration: dur, iterations: Infinity, delay: -dur * (y + 20) / (H + 40), easing: 'linear' });
+      });
+      fresh('[data-swiggle]').forEach((el) => go(el, [{ transform: 'rotate(0)', offset: 0 }, { transform: 'rotate(0)', offset: 0.62 }, { transform: 'rotate(-5deg)', offset: 0.7 }, { transform: 'rotate(5deg)', offset: 0.78 }, { transform: 'rotate(-3deg)', offset: 0.86 }, { transform: 'rotate(2deg)', offset: 0.93 }, { transform: 'rotate(0)', offset: 1 }], { duration: 2600, iterations: Infinity, easing: 'ease-in-out' }));
+      fresh('[data-sjoin]').forEach((el) => go(el, [{ opacity: 0, transform: 'translateX(' + el.getAttribute('data-sjoin') + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 700, delay: 150, fill: 'backwards', easing: out }));
+      fresh('[data-spop]').forEach((el) => go(el, [{ opacity: 0, transform: 'scale(.5)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: Number(el.getAttribute('data-spop')) || 0, fill: 'backwards', easing: spring }));
+      fresh('[data-srise]').forEach((el) => go(el, [{ opacity: 0, transform: 'translateY(210px) scale(.35)' }, { opacity: 1, transform: 'none' }], { duration: 720, fill: 'backwards', easing: spring }));
+      fresh('[data-sconf]').forEach((el) => { const c = el.getAttribute('data-sconf').split(',').map(Number); go(el, [{ opacity: 0, transform: 'translate(' + (160 - c[0]) + 'px,' + (254 - c[1]) + 'px) rotate(0)' }, { opacity: 1, transform: 'rotate(' + c[5] + 'deg)' }], { duration: 900, delay: 80, fill: 'backwards', easing: out }); });
       fresh('[data-shimmer]').forEach((el) => go(el, [{ opacity: 0.25, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'translateX(8px)' }, { opacity: 0.25, transform: 'translateX(-8px)' }], { duration: 2200 + Number(el.getAttribute('data-shimmer')) * 300, iterations: Infinity, easing: 'ease-in-out' }));
     }
     clearAnim() { (this.animT || []).forEach(clearTimeout); this.animT = []; }
@@ -1041,9 +1053,9 @@
         app: live ? (dark ? '#1a2690' : '#2f43d6') : b.bg,
         heroink: live ? '#ffffff' : b.ink, heroink2: live ? '#dfe3ff' : b.ink2, herosoft: live ? 'rgba(255,255,255,.16)' : b.bg2,
         sheetr: live ? '32px' : '0px', sheetpad: live ? '24px' : '0px',
-        navbg: live ? 'rgba(255,255,255,.16)' : dark ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.55)',
-        navbd: live ? 'rgba(255,255,255,.38)' : dark ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.85)',
-        navink: live ? '#d7dcff' : dark ? '#aab1d8' : '#5f6787', navon: live || dark ? '#ffffff' : '#3f51e6',
+        navbg: dark ? (live ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.10)') : live ? 'rgba(255,255,255,.90)' : 'rgba(255,255,255,.55)',
+        navbd: dark ? (live ? 'rgba(255,255,255,.38)' : 'rgba(255,255,255,.22)') : live ? '#e3e9f7' : 'rgba(255,255,255,.85)',
+        navink: dark ? (live ? '#d7dcff' : '#aab1d8') : '#5f6787', navon: dark ? '#ffffff' : '#3f51e6',
         tileBg: live ? '#ffffff' : '#3f51e6', tileFg: live ? '#2f43d6' : '#ffffff',
         tileSoftBg: live ? 'rgba(255,255,255,.18)' : b.accsoft, tileSoftFg: live ? '#ffffff' : b.acc
       });
@@ -1055,9 +1067,9 @@
     render() {
       const st = this.state, t = this.theme(), phase = this.phase();
       const vars = Object.entries({ app: t.app, bg: t.bg, bg2: t.bg2, card: t.card, line: t.line, ink: t.ink, ink2: t.ink2, ink3: t.ink3, pri: t.pri, pritext: t.pritext, prisoft: t.prisoft, acc: t.acc, acctext: t.acctext, accsoft: t.accsoft, heroink: t.heroink, heroink2: t.heroink2, herosoft: t.herosoft, sheetr: t.sheetr, sheetpad: t.sheetpad, navbg: t.navbg, navbd: t.navbd, navink: t.navink, navon: t.navon, shadow: t.shadow }).map(([k, v]) => '--' + k + ':' + v).join(';');
-      const showNav = ['accueil', 'programme', 'tricount', 'moi', 'playlist', 'carte', 'roue'].includes(st.screen) && !st.anim;
-      const screens = { onb: () => this.renderOnb(t), accueil: () => this.renderAccueil(t, phase), programme: () => this.renderProgramme(t), publier: () => this.renderPublier(t), tricount: () => this.renderTricount(t), moi: () => this.renderMoi(t, phase), profil: () => this.renderProfil(t), playlist: () => this.renderPlaylist(t), carte: () => this.renderCarte(t), roue: () => this.renderRoue(t) };
-      const push = st.screen === 'onb' || ['publier', 'profil', 'playlist', 'carte', 'roue'].includes(st.screen);
+      const showNav = ['accueil', 'programme', 'tricount', 'moi', 'playlist', 'carte', 'roue'].concat(st.santa.step === 'recap' ? ['santa'] : []).includes(st.screen) && !st.anim;
+      const screens = { onb: () => this.renderOnb(t), accueil: () => this.renderAccueil(t, phase), programme: () => this.renderProgramme(t), publier: () => this.renderPublier(t), tricount: () => this.renderTricount(t), moi: () => this.renderMoi(t, phase), profil: () => this.renderProfil(t), playlist: () => this.renderPlaylist(t), carte: () => this.renderCarte(t), roue: () => this.renderRoue(t), santa: () => this.renderSanta(t) };
+      const push = st.screen === 'onb' || ['publier', 'profil', 'playlist', 'carte', 'roue', 'santa'].includes(st.screen);
       return html`<div ref=${this.rootRef} className="qg-app" style=${'position:relative;max-width:480px;margin:0 auto;min-height:100svh;background:var(--app);color:var(--ink);font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;transition:background .6s ease;' + vars}>
         ${this.renderSyncBanner()}
         <div key=${st.screen === 'onb' ? 'onb' + st.onbStep : st.screen} className=${'qg-screen' + (push ? ' qg-screen--push' : '')} style=${'padding-bottom:' + (showNav ? 'calc(120px + env(safe-area-inset-bottom))' : '0px')}>${(screens[st.screen] || screens.accueil)()}</div>
@@ -1086,7 +1098,7 @@
     renderNav() {
       const cur = this.state.screen;
       const item = (key, label, icon) => {
-        const on = cur === key || (key === 'moi' && ['playlist', 'carte', 'roue'].includes(cur));
+        const on = cur === key || (key === 'moi' && ['playlist', 'carte', 'roue'].includes(cur)) || (key === 'accueil' && cur === 'santa');
         return html`<button data-tuto=${key} onClick=${() => this.go(key)} aria-current=${on ? 'page' : undefined} style=${'min-height:52px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:inherit;font-size:11px;cursor:pointer;color:' + (on ? 'var(--navon)' : 'var(--navink)') + ';font-weight:' + (on ? 800 : 600)}>${Ico(icon, 24)}${label}</button>`;
       };
       return html`<nav aria-label="Navigation principale" style="position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(452px,calc(100% - 28px));z-index:1000">
@@ -1380,6 +1392,7 @@
           </div>
         </div>
         <div style="min-height:70vh;padding:var(--sheetpad) 0 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0;transition:border-radius .6s">
+          ${this.renderSantaCard(phase)}
           <div data-tuto="bande" style="display:flex;flex-direction:column;gap:12px;padding-bottom:4px">
             <div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 20px"><h2 style=${S.h2}>La bande</h2><span style="font-size:13px;font-weight:600;color:var(--ink2)">${coming.length} confirmés sur ${people.length}</span></div>
             <div role="list" style="display:flex;gap:14px;overflow-x:auto;padding:4px 20px;scrollbar-width:none">
@@ -1773,6 +1786,7 @@
             ${row('Tirage au sort', 'La roue désigne qui s’y colle', I.wheel, 'var(--acc)', () => this.go('roue'))}
             ${row('La playlist', (st.tracks || []).length + ((st.tracks || []).length > 1 ? ' sons proposés' : ' son proposé'), I.music, 'var(--acc)', () => this.go('playlist'))}
             ${row('Notifications', st.notifOn ? '' : 'Coupées sur ce téléphone', I.bell, 'var(--pritext)', () => { if (st.notifOn) this.disableNotifs(); else this.enableNotifs(); }, !!st.notifOn)}
+            ${canEdit && row('Secret Santa', this.santaRow() ? this.santaSeen().length + ' sur ' + QL.SANTA.players.length + ' ont ouvert leur cadeau' : 'Former les duos et tirer au sort', I.gift, 'var(--acc)', () => { this.setState({ santaConfirm: false }); this.openSheet('santa', null); })}
             ${canEdit && row('Relancer la bande pour les idées', annSub, I.bulb, 'var(--acc)', () => { this.setState({ annError: '', annConfirm: false }); this.openSheet('annonce', null); })}
             ${row('Mode sombre', st.dark ? 'Activé' : 'Désactivé', I.moon, 'var(--pritext)', () => { this.save('dark', !st.dark); this.setState({ dark: !st.dark }); }, !!st.dark)}
             ${row('Se déconnecter', 'Retour à la page d’entrée', I.logout, 'var(--ink2)', () => this.logout())}
@@ -1847,6 +1861,215 @@
           </div>
         </div>
       <//>`;
+    }
+
+    // ---------------------------------------------------------------- Secret Santa
+    // L'orga lance depuis Moi (ligne info « santa » : { status: 'open', at, by }). Le duo et la personne
+    // à gâter viennent de la fonction Netlify « santa » : le tirage n'est ni dans la base ni dans le
+    // code. La base sait seulement qui a ouvert son cadeau : une ligne « santa-vu-Prénom » chacun,
+    // pour que neuf ouvertures en même temps ne s'écrasent pas.
+    santaRow() { return (this.state.info || []).find((x) => x.id === 'santa') || null; }
+    santaOn() { const r = this.santaRow(); return !!(r && r.status === 'open' && QL.SANTA.players.includes(this.state.me)); }
+    santaSeen() { const ids = (this.state.info || []).map((x) => x.id); return QL.SANTA.players.filter((n) => ids.includes('santa-vu-' + n)); }
+    santaOpened() { return this.santaSeen().includes(this.state.me); }
+    setSanta(patch) { this.setState((s) => ({ santa: Object.assign({}, s.santa, patch) })); }
+    santaStep(step) { try { window.scrollTo(0, 0); } catch (e) { /* rien */ } this.setSanta({ step, shown: false }); }
+    async santaCall(body) {
+      const r = await fetch('/.netlify/functions/santa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error('santa ' + r.status);
+      return r.json();
+    }
+    goSanta() {
+      const seen = this.santaOpened();
+      this.setState({ santa: { step: seen ? 'recap' : 'duo', stage: seen ? 2 : 0, shown: false, data: null, err: '' } });
+      this.go('santa'); this.loadSanta();
+    }
+    // Gardé sur le téléphone après la première lecture : ça s'ouvre même sans réseau.
+    async loadSanta() {
+      const me = this.state.me, key = 'santa:' + me + ':' + ((this.santaRow() || {}).at || 0), kept = this.load(key, null);
+      this.setSanta({ err: '' });
+      try {
+        const data = kept && kept.cible ? kept : await this.santaCall({ nom: me });
+        if (!kept) this.save(key, data);
+        if (this.state.me === me) this.setSanta({ data });
+      } catch (e) { this.setSanta({ err: 'Impossible d’aller chercher ton cadeau. Vérifie ta connexion.' }); }
+    }
+    openGift() {
+      const s = this.state.santa; if (s.stage || !s.data) return;
+      const done = () => { this.setSanta({ stage: 2 }); this.markSanta(); };
+      if (this.reduced) return done();
+      this.setSanta({ stage: 1 });
+      const el = this.rootRef.current && this.rootRef.current.querySelector('[data-shake]');
+      try {
+        el.getAnimations().forEach((a) => a.cancel());
+        el.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-7deg) scale(1.03)' }, { transform: 'rotate(7deg) scale(1.05)' }, { transform: 'rotate(-6deg) scale(1.06)' }, { transform: 'rotate(5deg) scale(1.07)' }, { transform: 'rotate(0) scale(1.08)' }], { duration: 560, easing: 'ease-in-out' });
+      } catch (e) { /* rien */ }
+      clearTimeout(this.santaT); this.santaT = setTimeout(done, 560);
+    }
+    async markSanta() {
+      const me = this.state.me; if (!QL.SANTA.players.includes(me)) return;
+      try {
+        await this.store.addIfMissing('info', [{ id: 'santa-vu-' + me, at: Date.now() }]);
+        this.setState({ info: this.store.snapshot('info') });
+      } catch (e) { /* on le notera à la prochaine ouverture */ }
+    }
+    // Lancement par l'orga : on vérifie le tirage, on ouvre, on ajoute la remise au programme, on prévient.
+    async launchSanta() {
+      if (this.state.busy) return;
+      if (!this.state.santaConfirm) return this.setState({ santaConfirm: true });
+      const me = this.state.me; this.setState({ busy: true });
+      try {
+        const v = await this.santaCall({ verifier: true }); if (!v.ok) throw new Error('tirage');
+        await this.store.addIfMissing('info', [{ id: 'santa', status: 'open', at: Date.now(), by: me }]);
+        this.setState({ info: this.store.snapshot('info') });
+        try { await this.store.addIfMissing('events', [{ id: 'santa-remise', day: QL.SANTA.day, time: QL.SANTA.time, title: 'Secret Santa, on s’offre les cadeaux', kind: 'plan', by: me, going: QL.SANTA.players.slice(), votes: [], seen: [], createdAt: Date.now() }]); } catch (e) { /* la carte de l'accueil donne déjà l'heure */ }
+        this.setState({ events: this.store.snapshot('events') });
+        let n = 0; try { n = (await this.santaCall({ prevenir: true })).sent || 0; } catch (e) { n = 0; }
+        this.flash(n ? 'C’est lancé. ' + n + ' téléphone' + (n > 1 ? 's prévenus.' : ' prévenu.') : 'C’est lancé. Préviens la bande.');
+      } catch (e) {
+        this.store.apply('info', { puts: [], dels: ['santa'] }); // rien n'est parti : on ne le montre pas lancé
+        this.flash('Lancement impossible pour l’instant. Réessaie dans un moment.');
+      }
+      this.setState({ busy: false, santaConfirm: false });
+    }
+
+    // Le paquet : la boîte et son couvercle séparés, pour pouvoir l'ouvrir.
+    giftBox(size, open, extra) {
+      const V = { width: size, height: size, viewBox: '0 0 240 240', 'aria-hidden': 'true' };
+      return html`<span aria-hidden="true" ...${extra || {}} style=${'position:relative;display:block;flex:none;transform-origin:50% 92%;width:' + size + 'px;height:' + size + 'px'}>
+        <svg ...${V} style="position:absolute;inset:0">${open && html`<path d="M20 84h200v14H20z" fill="#7d1440" />`}<path d="M20 92h200v124a16 16 0 0 1-16 16H36a16 16 0 0 1-16-16z" fill="#d42a6a" /><path d="M136 92h84v124a16 16 0 0 1-16 16h-68z" fill="#b81f59" /><path d="M104 92h32v140h-32z" fill="#ffffff" /></svg>
+        <svg ...${V} style=${'position:absolute;inset:0;overflow:visible;transform-origin:80% 40%;transition:' + (this.reduced ? 'none' : 'transform .7s cubic-bezier(.2,.7,.3,1),opacity .35s .3s') + ';transform:' + (open ? 'translate(60px,-170px) rotate(46deg)' : 'none') + ';opacity:' + (open ? 0 : 1)}><rect x="10" y="56" width="220" height="44" rx="12" fill="#e8467f" /><path d="M104 56h32v44h-32z" fill="#ffffff" /><path d="M120 56C92 4 34 8 46 38c8 20 46 20 74 18zM120 56c28-52 86-48 74-18-8 20-46 20-74 18z" fill="#ffffff" /><rect x="106" y="40" width="28" height="22" rx="9" fill="#dfe3ff" /></svg>
+      </span>`;
+    }
+    snow(n, seed, fall) {
+      return Array.from({ length: n }, (_, i) => {
+        const x = (i * 21.3 + seed) % 98, y = (i * 17.7 + seed * 3) % 96, side = x < 11 || x > 88;
+        const s = side ? 4 + (i % 4) : 2 + (i % 3), o = side ? 0.55 + (i % 4) / 10 : 0.16 + (i % 3) / 20;
+        return html`<span key=${'n' + i} aria-hidden="true" data-sflake=${fall ? 11000 + ((i * 937) % 7000) : undefined} style=${`position:absolute;left:${x}%;top:${y}%;width:${s}px;height:${s}px;border-radius:50%;background:#ffffff;opacity:${o};pointer-events:none`}></span>`;
+      });
+    }
+    santaAv(name, size, font, extra) { return Av(this.av(this.pName(name), name), size, font, 'box-sizing:border-box;' + (extra || '')); }
+
+    // Carte en haut de l'accueil.
+    renderSantaCard(phase) {
+      if (!this.santaOn() || phase === 'fini') return null;
+      const seen = this.santaOpened();
+      return html`<div style="padding:0 20px 20px"><section aria-label="Secret Santa" style="position:relative;overflow:hidden;min-height:184px;box-sizing:border-box;padding:20px;border-radius:28px;background:linear-gradient(150deg,#151a3b 0%,#2a3580 100%);color:#ffffff;box-shadow:0 18px 36px rgba(21,26,59,.28);display:flex;align-items:stretch;gap:8px">
+        ${this.snow(12, 7, false)}
+        <div style="position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px">
+          <span style="font-size:13px;font-weight:700;color:#ff9cc0">Secret Santa</span>
+          <h2 style="margin:0 0 8px;font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-0.01em">${seen ? 'Remise dimanche à 18 h 30, au QG' : 'Ton duo et ton cadeau t’attendent'}</h2>
+          <button onClick=${() => this.goSanta()} style="margin-top:auto;min-height:46px;padding:0 20px;border-radius:14px;border:0;background:#ffffff;color:#151a3b;font:inherit;font-weight:700;font-size:15px;cursor:pointer">${seen ? 'Revoir mon tirage' : 'Découvrir'}</button>
+        </div>
+        <span style="position:relative;align-self:center">${this.giftBox(112, false, { 'data-swiggle': seen ? undefined : '1' })}</span>
+      </section></div>`;
+    }
+
+    renderSanta(t) {
+      const st = this.state, me = st.me, s = st.santa;
+      if (!this.santaOn()) return html`<div style="min-height:70vh;display:grid;place-items:center;padding:40px 20px;color:var(--heroink)"><button onClick=${() => this.go('accueil')} style=${S.cta + ';padding:0 24px'}>Retour à l’accueil</button></div>`;
+      return s.step === 'recap' ? this.renderSantaRecap(t) : this.renderSantaNight(t);
+    }
+    // Duo, puis cadeau : la même nuit de Noël.
+    renderSantaNight(t) {
+      const st = this.state, me = st.me, s = st.santa, d = s.data, duo = s.step === 'duo', open = s.stage === 2;
+      const H = window.innerHeight || 844, k = Math.max(0.6, Math.min(1, (H - 366) / 380));
+      const team = d ? [me].concat(d.duo) : [], trio = team.length === 3;
+      const back = () => duo ? this.go('accueil') : open ? this.santaStep('recap') : this.santaStep('duo');
+      const CONF = [[-1, 14, 10, 18, 3, 24], [29, 94, 12, 12, 6, 0], [-13, 184, 9, 16, 3, -30], [49, 194, 8, 8, 4, 0], [13, 284, 10, 18, 3, 50], [61, 14, 8, 14, 3, -18], [265, 16, 10, 18, 3, -24], [309, 64, 12, 12, 6, 0], [283, 136, 9, 16, 3, 36], [321, 194, 10, 18, 3, -48], [265, 210, 8, 8, 4, 0], [299, 286, 12, 12, 6, 0], [251, 0, 8, 8, 4, 0], [-9, -46, 8, 14, 3, 12], [321, -40, 8, 14, 3, -12], [35, 354, 8, 8, 4, 0], [287, 362, 9, 16, 3, 20], [325, 130, 7, 7, 4, 0]];
+      const target = d ? this.av(this.pName(d.cible), d.cible) : null;
+      let body;
+      if (!d) body = html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:0 20px;text-align:center">
+        ${this.giftBox(160, false, { 'data-swiggle': '1' })}
+        <p role="status" style="margin:0;max-width:300px;font-size:16px;line-height:1.5;color:#dfe3ff">${s.err || 'On va chercher ton cadeau…'}</p>
+        ${s.err && html`<button onClick=${() => this.loadSanta()} style="min-height:50px;padding:0 24px;border-radius:16px;border:0;background:#ffffff;color:#151a3b;font:inherit;font-weight:700;font-size:15px;cursor:pointer">Réessayer</button>`}
+      </div>`;
+      else if (duo) body = html`<div style="flex:1;display:flex;flex-direction:column;text-align:center;padding:8px 20px calc(28px + env(safe-area-inset-bottom))">
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding-bottom:20px">
+          <div style="display:flex;flex-direction:column;gap:8px"><span style="font-size:16px;font-weight:700;color:#ff9cc0">Secret Santa</span><h1 style="margin:0;font-size:38px;font-weight:800;line-height:1.05;letter-spacing:-0.03em">Ton ${trio ? 'trio' : 'duo'} de<br />shopping</h1></div>
+          <div style="position:relative;display:flex;justify-content:center;padding-bottom:22px">
+            ${team.map((n, i) => html`<span key=${n} data-sjoin=${i === 0 ? -90 : i === team.length - 1 ? 90 : 0} style=${'border-radius:50%;box-shadow:0 18px 36px rgba(9,12,34,.4);margin-left:' + (i ? -25 : 0) + 'px'}>${this.santaAv(n, trio ? 118 : 144, 46, 'border:6px solid #ffffff')}</span>`)}
+            <span aria-hidden="true" data-spop="420" style="position:absolute;left:50%;bottom:0;width:56px;height:56px;margin-left:-28px;box-sizing:border-box;border-radius:50%;border:4px solid #222b66;background:#d42a6a;color:#ffffff;display:grid;place-items:center">${Ico(I.bag, 24, 2.2)}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:center">
+            <span style="font-size:26px;font-weight:800;line-height:1.2;letter-spacing:-0.01em">${this.listJoin(team)}</span>
+            <p style="margin:0;max-width:310px;font-size:16px;line-height:1.5;color:#dfe3ff">${trio ? 'Vous cherchez vos cadeaux à trois. Chacun a sa propre personne à gâter, et les deux autres peuvent aider.' : 'Vous cherchez vos cadeaux ensemble. Chacun a sa propre personne à gâter, et l’autre peut aider.'}</p>
+          </div>
+        </div>
+        <button onClick=${() => this.santaStep('cadeau')} style="min-height:58px;border-radius:20px;border:0;background:#d42a6a;color:#ffffff;font:inherit;font-weight:700;font-size:17px;cursor:pointer;box-shadow:0 16px 32px rgba(9,12,34,.35)">Qui vais-je gâter${NB}?</button>
+      </div>`;
+      else body = html`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:12px;text-align:center;padding:20px 20px calc(28px + env(safe-area-inset-bottom))">
+        <div aria-live="polite" style="min-height:96px;display:flex;flex-direction:column;gap:8px">
+          ${open ? html`<${React.Fragment}><span style="font-size:20px;font-weight:700;color:#ff9cc0">Tu gâtes</span><h1 key="nom" data-spop="260" style="margin:0;font-size:58px;font-weight:800;line-height:1.05;letter-spacing:-0.03em">${d.cible}${NB}!</h1><//>`
+            : html`<${React.Fragment}><h1 key="titre" style="margin:0;font-size:36px;font-weight:800;line-height:1.05;letter-spacing:-0.03em">Ton cadeau à ouvrir</h1><p style="margin:0;font-size:16px;line-height:1.5;color:#dfe3ff">Vérifie que personne ne regarde ton écran.</p><//>`}
+        </div>
+        <div style=${'position:relative;flex:none;width:320px;height:' + Math.round(380 * k) + 'px'}>
+          <div style=${'position:absolute;left:0;top:0;width:320px;height:380px;transform-origin:50% 0;transform:scale(' + k + ')'}>
+            ${open && html`<${React.Fragment}>
+              <span aria-hidden="true" style="position:absolute;left:20px;top:0;width:280px;height:292px;background:linear-gradient(0deg,rgba(255,156,192,.55),rgba(255,156,192,0));clip-path:polygon(34% 100%,66% 100%,100% 0,0 0)"></span>
+              ${CONF.map((c, i) => html`<span key=${'c' + i} aria-hidden="true" data-sconf=${c.join(',')} style=${`position:absolute;left:${c[0]}px;top:${c[1]}px;width:${c[2]}px;height:${c[3]}px;border-radius:${c[4]}px;background:${['#ff4f8b', '#ffffff', '#8fa0ff', '#ffc2d8'][i % 4]};transform:rotate(${c[5]}deg)`}></span>`)}
+              <span data-srise="1" style="position:absolute;left:82px;top:0;border-radius:50%;box-shadow:0 20px 44px rgba(9,12,34,.45)">${Av(target, 156, 62, 'box-sizing:border-box;border:7px solid #ffffff')}</span>
+            <//>`}
+            <div style=${'position:absolute;left:40px;width:240px;height:240px;transform-origin:50% 100%;transition:' + (this.reduced ? 'none' : 'top .6s cubic-bezier(.2,.8,.2,1),transform .6s cubic-bezier(.2,.8,.2,1)') + ';top:' + (open ? 130 : 76) + 'px;transform:scale(' + (open ? 0.82 : 1) + ')'}>
+              <span aria-hidden="true" style="position:absolute;left:10px;right:10px;bottom:-6px;height:26px;border-radius:50%;background:rgba(9,12,34,.35)"></span>
+              ${this.giftBox(240, open, { 'data-shake': '1', 'data-swiggle': s.stage ? undefined : '1' })}
+              ${!s.stage && html`<button onClick=${() => this.openGift()} aria-label="Ouvrir le cadeau" style="position:absolute;inset:-14px;border:0;border-radius:40px;background:transparent;cursor:pointer"></button>`}
+            </div>
+          </div>
+        </div>
+        ${open ? html`<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:18px">
+          <p style="margin:0;max-width:320px;font-size:16px;line-height:1.5;color:#ffffff;text-wrap:balance">Un cadeau à 10 € maximum, à trouver avec ${this.listJoin(d.duo)}. Remise dimanche à 18 h 30, au QG.</p>
+          <button onClick=${() => this.santaStep('recap')} style="width:100%;min-height:58px;border-radius:20px;border:0;background:#ffffff;color:#151a3b;font:inherit;font-weight:700;font-size:17px;cursor:pointer;box-shadow:0 16px 32px rgba(9,12,34,.35)">Je garde le secret</button>
+        </div>` : html`<div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:14px">
+          <span style="font-size:18px;font-weight:700">Touche le paquet</span>
+          <button onClick=${() => this.go('accueil')} style="min-height:48px;padding:0 24px;border:0;background:transparent;color:#dfe3ff;font:inherit;font-weight:700;font-size:15px;cursor:pointer">Plus tard</button>
+        </div>`}
+      </div>`;
+      return html`<div style="position:relative;overflow:hidden;min-height:100svh;box-sizing:border-box;display:flex;flex-direction:column;background:linear-gradient(180deg,#151a3b 0%,#1f2860 55%,#2f3c96 100%);color:#ffffff">
+        ${this.snow(24, 5, true)}
+        <svg aria-hidden="true" viewBox="0 0 390 150" preserveAspectRatio="none" style="position:absolute;left:0;bottom:0;width:100%;height:150px;pointer-events:none"><path d="M0 92c60-40 120-36 190-8s130 22 200-14v80H0z" fill="#ffffff" opacity=".10" /><path d="M0 122c80-34 150-20 220-4s120 10 170-10v42H0z" fill="#ffffff" opacity=".14" /></svg>
+        <div style="position:relative;display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top)) 20px 0 10px">
+          <button onClick=${back} aria-label="Retour" style=${S.icoBtn + ';color:#ffffff'}>${Ico(I.back, 24)}</button>
+          <span aria-hidden="true" style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"><span style="height:5px;border-radius:999px;background:#ff4f8b"></span><span style=${'height:5px;border-radius:999px;transition:background .4s;background:' + (duo ? 'rgba(255,255,255,.22)' : '#ff4f8b')}></span></span>
+          <span style="flex:none;font-size:13px;font-weight:700;color:#c9cff2">${duo ? '1 sur 2' : '2 sur 2'}</span>
+        </div>
+        <div key=${d ? s.step : 'attente'} style="position:relative;flex:1;display:flex;flex-direction:column">${body}</div>
+      </div>`;
+    }
+    renderSantaRecap(t) {
+      const st = this.state, me = st.me, s = st.santa, d = s.data, trio = d && d.duo.length === 2;
+      return html`<div style="background:#1b2254">
+        <div style="position:relative;overflow:hidden;padding:calc(12px + env(safe-area-inset-top)) 20px 24px;color:#ffffff">
+          ${this.snow(10, 11, false)}
+          <button onClick=${() => this.go('accueil')} aria-label="Retour à l’accueil" style=${S.icoBtn + ';position:relative;margin-left:-10px;color:#ffffff'}>${Ico(I.back, 24)}</button>
+          <h1 style=${S.h1 + ';position:relative;margin-top:6px'}>Mon Secret Santa</h1>
+          <p style="position:relative;margin:6px 0 0;font-size:15px;line-height:1.4;color:#dfe3ff">Pas un mot avant dimanche soir.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:75vh;padding:18px 20px calc(130px + env(safe-area-inset-bottom));margin-bottom:calc(-120px - env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);border-radius:32px 32px 0 0">
+          ${!d ? html`<div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px 10px;text-align:center"><p role="status" style="margin:0;font-size:15px;line-height:1.5;color:var(--ink2)">${s.err || 'On va chercher ton tirage…'}</p>${s.err && html`<button onClick=${() => this.loadSanta()} style=${S.ghost + ';padding:0 24px'}>Réessayer</button>`}</div>` : html`<${React.Fragment}>
+            <div style="display:flex;align-items:center;gap:14px;padding:16px;border-radius:24px;background:var(--accsoft)">
+              ${s.shown ? this.santaAv(d.cible, 64, 24, 'border:4px solid var(--card)') : html`<span aria-hidden="true" style="width:64px;height:64px;flex:none;border-radius:50%;background:#d42a6a;color:#ffffff;display:grid;place-items:center">${Ico(I.gift, 28)}</span>`}
+              <span aria-live="polite" style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.2"><span style="font-size:13px;font-weight:700;color:var(--acctext)">Tu gâtes</span><span style="font-size:24px;font-weight:800;letter-spacing:-0.01em">${s.shown ? d.cible : 'Chut…'}</span></span>
+              <button onClick=${() => this.setSanta({ shown: !s.shown })} aria-pressed=${!!s.shown} style="flex:none;min-height:44px;padding:0 14px;border-radius:13px;border:0;background:var(--card);color:var(--acctext);font:inherit;font-weight:700;font-size:14px;cursor:pointer">${s.shown ? 'Masquer' : 'Afficher'}</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:24px;background:var(--bg2)">
+              <span aria-hidden="true" style="display:flex;flex:none;padding-left:12px">${d.duo.map((n) => html`<span key=${n} style="margin-left:-12px">${this.santaAv(n, 48, 18, 'border:3px solid var(--card)')}</span>`)}</span>
+              <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;line-height:1.3"><span style="font-size:16px;font-weight:700">${this.listJoin(d.duo)}</span><span style="font-size:13px;color:var(--ink2)">Ton ${trio ? 'trio' : 'duo'} pour chercher les cadeaux</span></span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+              ${[['10 €', 'maximum, un seul cadeau'], ['18 h 30', 'dimanche au QG, avant le resto']].map(([a, b]) => html`<div key=${a} style="padding:14px 16px;border-radius:22px;border:1px solid var(--line);display:flex;flex-direction:column;gap:2px;line-height:1.3"><span style="font-size:22px;font-weight:800">${a}</span><span style="font-size:13px;color:var(--ink2)">${b}</span></div>`)}
+            </div>
+            <h2 style=${S.h2 + ';margin-top:6px'}>Qui cherche avec qui</h2>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+              ${d.duos.map((g) => html`<div key=${g.join()} style=${'min-height:80px;box-sizing:border-box;padding:12px;border-radius:20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;background:' + (g.includes(me) ? 'var(--prisoft)' : 'var(--bg2)')}>
+                <span aria-hidden="true" style="display:flex;padding-left:8px">${g.map((n) => html`<span key=${n} style="margin-left:-8px">${this.santaAv(n, 32, 13, 'border:2px solid var(--card)')}</span>`)}</span>
+                <span style="font-size:13px;font-weight:700;line-height:1.3">${this.listJoin(g)}</span>
+              </div>`)}
+            </div>
+            <button onClick=${() => this.go('carte', { cat: 'noel', selected: 'n1', mapZoom: 'near' })} style="min-height:52px;border-radius:18px;border:0;background:var(--prisoft);color:var(--pritext);font:inherit;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700;font-size:15px;cursor:pointer">${Ico(I.pin, 20)}Voir les spots Noël</button>
+          <//>`}
+        </div>
+      </div>`;
     }
 
     // ---------------------------------------------------------------- tirage au sort
@@ -2027,6 +2250,31 @@
           ${st.payError && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${st.payError}</p>`}
           <button onClick=${() => this.savePay()} style=${S.cta + ';min-height:54px;border-radius:18px'}>Enregistrer le remboursement</button>
           <button onClick=${() => this.closeSheet()} style="min-height:48px;border-radius:16px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Annuler</button>
+        <//>`;
+      }
+      if (st.sheet === 'santa') {
+        const r = this.santaRow(), players = QL.SANTA.players, done = this.santaSeen();
+        label = 'Secret Santa, côté orga';
+        body = r ? html`<${React.Fragment}>
+          <div style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:24px;font-weight:800;line-height:1.15;letter-spacing:-0.02em">${done.length === players.length ? 'Tout le monde a ouvert son cadeau' : !done.length ? 'Personne n’a encore ouvert son cadeau' : done.length + ' sur ' + players.length + (done.length > 1 ? ' ont ouvert leur cadeau' : ' a ouvert son cadeau')}</h2><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">Tu vois qui a ouvert, jamais qui a tiré qui.</p></div>
+          <div aria-hidden="true" style="height:10px;border-radius:999px;background:var(--line);overflow:hidden"><div style=${'height:100%;border-radius:999px;background:#d42a6a;transition:width .4s;width:' + (done.length / players.length * 100) + '%'}></div></div>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+            ${players.map((n) => { const ok = done.includes(n); return html`<div key=${n} style=${'min-height:108px;box-sizing:border-box;padding:12px 6px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border:1.5px ' + (ok ? 'solid var(--line)' : 'dashed var(--ink3)')}>${this.santaAv(n, 42, 16)}<span style="font-size:14px;font-weight:700;line-height:1.2">${n}</span><span style=${'font-size:12px;font-weight:600;line-height:1.2;color:' + (ok ? 'var(--pritext)' : 'var(--ink2)')}>${ok ? 'Ouvert' : 'Pas encore'}</span></div>`; })}
+          </div>
+          <button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Fermer</button>
+        <//>` : html`<${React.Fragment}>
+          <div style="display:flex;flex-direction:column;gap:6px"><h2 style="margin:0;font-size:24px;font-weight:800;line-height:1.15;letter-spacing:-0.02em">Lancer le Secret Santa</h2><p style="margin:0;font-size:15px;line-height:1.45;color:var(--ink2)">L’appli forme les duos, tire au sort et prévient tout le monde.</p></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:var(--bg2)">
+            <span aria-hidden="true" style="display:flex;padding-left:12px">${players.map((n) => html`<span key=${n} style="margin-left:-12px">${this.santaAv(n, 34, 13, 'border:2px solid var(--card)')}</span>`)}</span>
+            <span style="font-size:15px;font-weight:700">${players.length} joueurs</span>
+          </div>
+          <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px">
+            ${['3 duos et 1 trio, au hasard, pour chercher les cadeaux ensemble.', 'Chacun tire une personne différente, jamais lui-même ni quelqu’un de son duo.', 'Le tirage reste secret, même pour toi.'].map((x) => html`<li key=${x} style="display:flex;align-items:flex-start;gap:12px;font-size:15px;line-height:1.4"><span style="color:var(--pritext)">${Ico(I.check, 22, 2.6)}</span><span>${x}</span></li>`)}
+          </ul>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button onClick=${() => this.launchSanta()} disabled=${st.busy} style=${S.cta + ';background:' + (st.santaConfirm ? '#d42a6a' : 'var(--pri)') + ';opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? 'Tirage en cours…' : st.santaConfirm ? 'Oui, lancer pour toute la bande' : 'Lancer et prévenir la bande'}</button>
+            <button onClick=${() => this.closeSheet()} style="min-height:46px;border:0;background:transparent;color:var(--ink2);font:inherit;font-weight:700;font-size:15px;cursor:pointer">Annuler</button>
+          </div>
         <//>`;
       }
       if (st.sheet === 'annonce') {

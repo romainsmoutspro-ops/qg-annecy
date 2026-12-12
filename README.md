@@ -14,7 +14,7 @@ Netlify pour l'hébergement et les notifications.
 | `qg-media.js` | Photos et vidéos sur le téléphone : aperçu, allègement des vidéos (Mediabunny, chargée à la demande), téléchargement |
 | `qg-store.js` | Stockage partagé : Supabase si configuré, sinon navigateur (mode test) |
 | `sw.js` | Service worker : appli hors ligne et mise à jour des téléphones |
-| `netlify/functions/` | `notify` (notifications après une publication, annonces), `ouverture` (rappel le 11/12), `annonce-idees` (annonce planifiée) |
+| `netlify/functions/` | `notify` (notifications après une publication, annonces), `ouverture` (rappel le 11/12), `annonce-idees` (annonce planifiée), `santa` (Secret Santa : duo et personne à gâter) |
 | `netlify/lib/push.mjs` | Envoi des notifications (5 par jour et par téléphone au plus) |
 | `tests/` | `python tests/run.py` lance les tests dans Chrome sans fenêtre |
 | `supabase-setup.sql`, `supabase-notifs.sql` | Scripts lancés une fois dans Supabase |
@@ -27,7 +27,7 @@ Netlify pour l'hébergement et les notifications.
 | `events` | Le programme : `{ id, day, time, title, kind: plan / idea, by, going[], votes[], seen[], createdAt }` |
 | `expenses` | Dépenses : `for` (personnes), `shares` facultatif `{ nom: montant }` si les parts sont ajustées |
 | `payments` | Remboursements : `{ id, from, to, amount, method, createdAt }` |
-| `info` | `qg` (adresse, wifi, lien WhatsApp), `migration-programme`, `annonce-idees` |
+| `info` | `qg` (adresse, wifi, lien WhatsApp), `migration-programme`, `annonce-idees`, `santa` (lancé), `santa-vu-Prénom` (a ouvert son cadeau) ; jamais le tirage |
 | `photos` | Un post par ligne : `media[]` = `{ type: image / video, src, path, poster, posterPath, w, h, dur }`. Avant la v4, une ligne par photo : celles envoyées d'un coup sont réunies à l'affichage (`QGLogic.photoPosts`) |
 | `quotes`, `spots`, `tracks`, `playlistUrl` | Le fil, la carte, la playlist |
 | `proposals`, `ideas` | Programme de la v1, **en lecture seule** : converti une fois en `events` au chargement |
@@ -51,6 +51,14 @@ Netlify pour l'hébergement et les notifications.
 - Après une photo, une dinguerie ou une dépense (`notify`), rappel d'ouverture le 11/12 à 15 h.
 - « Propose tes idées » : une seule fois, envoyée ou planifiée par l'orga depuis Moi
   (planification seulement pendant le week-end).
+
+## Secret Santa
+
+L'orga lance depuis Moi. Le tirage (3 duos, 1 trio, puis une personne différente pour chacun, jamais
+soi ni son duo) se recalcule sur le serveur à partir d'une clé secrète : il n'est écrit nulle part.
+Ne pas changer la liste des joueurs (`netlify/lib/santa.mjs`, `QGLogic.SANTA`) ni la clé VAPID après le
+lancement, sinon le tirage change. Sans mot de passe, on peut voir le tirage d'un autre en se
+connectant avec son prénom.
 
 ## Sécurité, à savoir
 

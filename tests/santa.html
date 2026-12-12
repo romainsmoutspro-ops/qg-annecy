@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tests du Secret Santa</title>
+<meta name="robots" content="noindex">
+<script type="importmap">{ "imports": {
+  "web-push": "data:text/javascript,export default { sendNotification: (...a) => window.faussePush(...a) }",
+  "node:crypto": "data:text/javascript,export const webcrypto = globalThis.crypto"
+} }</script>
+</head>
+<body>
+<p id="summary">…</p>
+<ol id="list"></ol>
+<script type="module" src="santa.test.mjs"></script>
+</body>
+</html>

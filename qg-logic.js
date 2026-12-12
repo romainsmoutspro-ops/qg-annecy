@@ -5,7 +5,7 @@
 
   // ---------------------------------------------------------------- versions
   // Version de l'appli : sert au service worker pour savoir qui doit recharger.
-  L.APP_VERSION = 5;
+  L.APP_VERSION = 6;
   // Version du tutoriel. On l'augmente quand on veut que tout le monde le revoie une fois.
   L.TUTORIAL_VERSION = 2;
   // seen : dernière version vue enregistrée sur le profil (serveur) ; local : copie sur ce téléphone.
@@ -276,6 +276,11 @@
     if (!walk) out.push({ key: 'waze', name: 'Waze', url: 'https://waze.com/ul?q=' + dest + '&navigate=yes' });
     return out;
   };
+
+  // ---------------------------------------------------------------- Secret Santa
+  // Les joueurs (mêmes prénoms que netlify/lib/santa.mjs) et le rendez-vous. Le tirage, lui, se fait
+  // sur le serveur : rien ici ne permet de le deviner.
+  L.SANTA = { players: ['Alice', 'Axel', 'Bastien', 'Clement', 'Elodie', 'Fabrice', 'Karla', 'Margaud', 'Romain'], day: '2026-12-13', time: '18:30' };
 
   // ---------------------------------------------------------------- notification « propose tes idées »
   // L'orga ne peut la planifier que pendant le week-end (heure de Paris).

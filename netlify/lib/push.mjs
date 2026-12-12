@@ -49,22 +49,27 @@ export async function claim(event) {
 
 // Envoie à chaque téléphone abonné. message(person) renvoie { title, body, tag } ou null pour l'ignorer.
 // Plafond : MAX_PER_DAY notifications par téléphone et par jour (heure de Paris).
-export async function sendToBand(message) {
+// opts.horsPlafond : n'est ni bloqué ni compté par ce plafond, et stats.reached liste les personnes
+// jointes (Secret Santa). opts.ttl : durée de garde si le téléphone est éteint, en secondes.
+export async function sendToBand(message, opts) {
+  opts = opts || {};
   const r = await db('qg_push?select=endpoint,person,sub,sent_day,sent_count');
   if (!r.ok) throw new Error('abonnés ' + r.status);
   const subs = await r.json();
   const today = parisDay();
   const vapid = { subject: VAPID_SUBJECT, publicKey: VAPID_PUBLIC_KEY, privateKey: env('VAPID_PRIVATE_KEY') };
   const stats = { sent: 0, capped: 0, skipped: 0, removed: 0, failed: 0 };
+  if (opts.horsPlafond) stats.reached = [];
   await Promise.all(subs.map(async (s) => {
     const msg = message(s.person);
     if (!msg) { stats.skipped++; return; }
     const count = s.sent_day === today ? s.sent_count : 0;
-    if (count >= MAX_PER_DAY) { stats.capped++; return; }
+    if (!opts.horsPlafond && count >= MAX_PER_DAY) { stats.capped++; return; }
     const payload = JSON.stringify({ title: msg.title || 'Le QG', body: msg.body || '', tag: msg.tag || '', url: msg.url || './' });
     try {
-      await webpush.sendNotification(s.sub, payload, { TTL: 6 * 3600, urgency: 'normal', vapidDetails: vapid });
+      await webpush.sendNotification(s.sub, payload, { TTL: opts.ttl || 6 * 3600, urgency: 'normal', vapidDetails: vapid });
       stats.sent++;
+      if (opts.horsPlafond) { if (!stats.reached.includes(s.person)) stats.reached.push(s.person); return; }
       await db('qg_push?endpoint=eq.' + encodeURIComponent(s.endpoint), { method: 'PATCH', body: JSON.stringify({ sent_day: today, sent_count: count + 1 }), headers: { Prefer: 'return=minimal' } });
     } catch (e) {
       // 404 / 410 : le téléphone s'est désabonné ou a réinstallé l'appli, on l'oublie.
