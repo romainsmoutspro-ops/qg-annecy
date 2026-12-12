@@ -40,10 +40,10 @@ begin
   end if;
 end $$;
 
--- 4. Photos : bucket public, 10 Mo max par fichier, images uniquement.
+-- 4. Photos et vidéos : bucket public, 50 Mo max par fichier (maximum de l'offre gratuite).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('qg-photos', 'qg-photos', true, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
+values ('qg-photos', 'qg-photos', true, 52428800, array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'])
+on conflict (id) do update set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "qg photos lecture"     on storage.objects;
 drop policy if exists "qg photos envoi"       on storage.objects;

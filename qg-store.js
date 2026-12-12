@@ -16,7 +16,7 @@
       this.cache = {};
       KINDS.forEach((k) => { this.cache[k] = {}; });
       this.remote = !!(cfg && cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase);
-      if (this.remote) this.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+      if (this.remote) { this.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); this.url = cfg.supabaseUrl; this.key = cfg.supabaseAnonKey; }
       this.seq = 0;
     }
 
@@ -257,14 +257,44 @@
       if (!this.remote) return { src: dataUrl };
       const blob = await (await fetch(dataUrl)).blob();
       const path = id + '.jpg';
-      const { error } = await this.sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      const { error } = await this.sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
       if (error) throw error;
       const { data } = this.sb.storage.from(BUCKET).getPublicUrl(path);
       return { src: data.publicUrl, path };
     }
-    async removePhotoFile(ph) {
-      if (!this.remote || !ph || !ph.path) return;
-      try { await this.sb.storage.from(BUCKET).remove([ph.path]); } catch (e) { /* le fichier orphelin ne gêne personne */ }
+    // Vidéo : envoi direct avec la progression (onPct), et deux nouveaux essais si le réseau coupe.
+    async uploadVideo(id, blob, type, ext, onPct) {
+      if (!this.remote) return { src: URL.createObjectURL(blob) };
+      const path = id + '.' + ext;
+      const send = () => new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('POST', this.url + '/storage/v1/object/' + BUCKET + '/' + path);
+        x.setRequestHeader('apikey', this.key); x.setRequestHeader('Authorization', 'Bearer ' + this.key);
+        x.setRequestHeader('Content-Type', type); x.setRequestHeader('Cache-Control', 'max-age=31536000'); x.setRequestHeader('x-upsert', 'false');
+        x.upload.onprogress = (e) => { if (e.lengthComputable && onPct) onPct(Math.min(99, Math.round(e.loaded / e.total * 100))); };
+        x.onerror = () => reject(Object.assign(new Error('réseau'), { retry: true }));
+        x.onload = () => {
+          if (x.status >= 200 && x.status < 300) return resolve();
+          const t = x.responseText || '';
+          if (/already exists|Duplicate/i.test(t)) return resolve(); // l'essai précédent était arrivé
+          const e = new Error('envoi ' + x.status); e.retry = x.status >= 500;
+          if (/mime|not supported/i.test(t)) e.say = 'Les vidéos ne sont pas encore autorisées dans le stockage. Préviens Romain.';
+          if (x.status === 413 || /maximum allowed size|too large/i.test(t)) e.say = 'Vidéo trop lourde. Coupe-la un peu et réessaie.';
+          reject(e);
+        };
+        x.send(blob);
+      });
+      for (let i = 0; ; i++) {
+        try { await send(); break; } catch (e) { if (!e.retry || i >= 2) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
+      }
+      const { data } = this.sb.storage.from(BUCKET).getPublicUrl(path);
+      return { src: data.publicUrl, path };
+    }
+    async removePhotoFile(ph) { if (ph && ph.path) return this.removeFiles([ph.path]); }
+    async removeFiles(paths) {
+      const list = (paths || []).filter(Boolean);
+      if (!this.remote || !list.length) return;
+      try { await this.sb.storage.from(BUCKET).remove(list); } catch (e) { /* le fichier orphelin ne gêne personne */ }
     }
   }
 

@@ -54,9 +54,13 @@ export default async (req) => {
     let stats;
     if (kind === 'photos') {
       const by = first.by || 'Quelqu’un';
-      const what = items.length > 1 ? items.length + ' photos' : 'une photo';
+      // media : photos et vidéos d'un même post (v4) ; sinon une ligne par photo (ancienne version).
+      const media = items.reduce((a, x) => a.concat(Array.isArray(x.media) && x.media.length ? x.media : [{ type: 'image' }]), []);
+      const nv = media.filter((x) => x && x.type === 'video').length, np = media.length - nv;
+      const say = (n, w) => n === 1 ? 'une ' + w : n + ' ' + w + 's';
+      const what = [np ? say(np, 'photo') : '', nv ? say(nv, 'vidéo') : ''].filter(Boolean).join(' et ');
       const body = by + ' a posté ' + what + (first.place ? ' · ' + cut(first.place, 40) : '') + (first.caption ? '\n' + cut(first.caption, 80) : '');
-      stats = await sendToBand((p) => p === first.by ? null : { title: 'Nouvelle photo au QG', body, tag: 'photo-' + first.id });
+      stats = await sendToBand((p) => p === first.by ? null : { title: np ? 'Nouvelle photo au QG' : 'Nouvelle vidéo au QG', body, tag: 'photo-' + first.id });
     } else if (kind === 'quotes') {
       const body = '« ' + cut(first.text, 100) + ' » ' + (first.author || '');
       stats = await sendToBand((p) => p === first.by ? null : { title: 'Nouvelle dinguerie', body, tag: 'dinguerie-' + first.id });

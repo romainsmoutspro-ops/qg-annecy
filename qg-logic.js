@@ -5,7 +5,7 @@
 
   // ---------------------------------------------------------------- versions
   // Version de l'appli : sert au service worker pour savoir qui doit recharger.
-  L.APP_VERSION = 3;
+  L.APP_VERSION = 4;
   // Version du tutoriel. On l'augmente quand on veut que tout le monde le revoie une fois.
   L.TUTORIAL_VERSION = 2;
   // seen : dernière version vue enregistrée sur le profil (serveur) ; local : copie sur ce téléphone.
@@ -85,6 +85,38 @@
 
   // Réponse dans la fenêtre de vote : « Je suis chaud » = vote + vu, « Bof » = vu seulement.
   L.answerIdea = (ev, me, hot) => Object.assign({}, ev, { seen: L.setMember(ev.seen, me, true), votes: hot ? L.setMember(ev.votes, me, true) : (ev.votes || []) });
+
+  // ---------------------------------------------------------------- photos et vidéos
+  // Un post porte ses images et vidéos dans media : [{ type: 'image' | 'video', src, path, poster,
+  // posterPath, w, h, dur }]. Les posts d'avant la v4 n'ont qu'une photo (src, path).
+  L.photoMedia = (p) => (p && p.media && p.media.length ? p.media : [{ type: 'image', src: p && p.src, path: (p && p.path) || '' }]).filter((x) => x && x.src);
+  // Posts du fil, du plus récent au plus ancien. L'ancienne version créait une ligne par photo :
+  // celles envoyées d'un coup (même personne, même légende, même lieu, moins de 30 s d'écart)
+  // sont réunies en un seul post, sans rien changer dans la base.
+  L.SAME_POST_MS = 30000;
+  L.photoPosts = (photos) => {
+    const out = [], lastBy = {};
+    (photos || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((p) => {
+      const old = !(p.media && p.media.length), prev = lastBy[p.by];
+      const same = prev && old && prev.old && p.at > 1e12 && (prev.caption || '') === (p.caption || '') && (prev.place || '') === (p.place || '') && p.at - prev.lastAt <= L.SAME_POST_MS;
+      if (same) {
+        prev.ids.push(p.id); prev.media = prev.media.concat(L.photoMedia(p)); prev.lastAt = p.at;
+        prev.likes = L.uniq(prev.likes.concat(p.likes || []));
+        return;
+      }
+      const post = { id: p.id, ids: [p.id], by: p.by, at: p.at || 0, lastAt: p.at || 0, caption: p.caption || '', place: p.place || '', likes: L.uniq(p.likes), media: L.photoMedia(p), old };
+      lastBy[p.by] = post; out.push(post);
+    });
+    return out.sort((a, b) => b.at - a.at);
+  };
+  // « une photo », « 3 photos », « une vidéo », « 2 photos et une vidéo »
+  L.mediaLabel = (media) => {
+    const v = (media || []).filter((x) => x.type === 'video').length, p = (media || []).length - v;
+    const say = (n, w) => (n === 1 ? 'une ' + w : n + ' ' + w + 's');
+    return [p ? say(p, 'photo') : '', v ? say(v, 'vidéo') : ''].filter(Boolean).join(' et ') || 'une photo';
+  };
+  // Tous les fichiers d'un post (à retirer du stockage quand on le supprime).
+  L.mediaPaths = (media) => L.uniq((media || []).reduce((a, x) => a.concat(x.path, x.posterPath), []));
 
   // ---------------------------------------------------------------- comptes
   // Répartition d'une dépense en centimes : les montants tapés restent fixes, le reste se partage

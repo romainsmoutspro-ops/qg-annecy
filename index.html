@@ -72,6 +72,14 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
 .qg-boot span{width:64px;height:64px;border-radius:22px;background:#3f51e6;display:grid;place-items:center;animation:qg-boot 1.2s ease-in-out infinite}
 
 /* Mouvement réduit demandé par le téléphone : les états finaux s'appliquent sans animation. */
+/* Photos et vidéos d'un post : on glisse du doigt, une image à la fois. Flèches à la souris seulement. */
+.qg-swipe{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.qg-swipe::-webkit-scrollbar{display:none}
+.qg-swipe>*{flex:0 0 100%;min-width:0;scroll-snap-align:center;scroll-snap-stop:always}
+.qg-arrow{display:none!important}
+@media (hover:hover) and (pointer:fine){.qg-arrow{display:grid!important}}
+.qg-spin{animation:qg-spin 900ms linear infinite}
+@keyframes qg-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important;scroll-behavior:auto!important}}
 </style>
 <script>
@@ -93,7 +101,7 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
   //   (ancienne version de l'appli) est rechargée par lui.
   // - Cette page-ci répond, puis se recharge elle-même dès que c'est sans risque
   //   (pas de formulaire ou de fenêtre ouverte), quand une nouvelle version prend la main.
-  window.QG_VERSION = 3;
+  window.QG_VERSION = 4;
   if ('serviceWorker' in navigator) {
     // Le service worker demande la version de la page à chaque mise à jour (voir sw.js).
     // S'il est plus récent, il demande un rechargement, que l'appli fait au premier moment calme.
@@ -121,8 +129,9 @@ input:focus,textarea:focus{border-color:var(--pri)!important}
 <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
-<script src="qg-logic.js?v=3"></script>
-<script src="qg-store.js?v=3"></script>
-<script src="qg-app.js?v=3"></script>
+<script src="qg-logic.js?v=4"></script>
+<script src="qg-media.js?v=4"></script>
+<script src="qg-store.js?v=4"></script>
+<script src="qg-app.js?v=4"></script>
 </body>
 </html>

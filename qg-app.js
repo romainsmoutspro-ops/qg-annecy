@@ -4,6 +4,7 @@
 (function () {
   const CFG = window.QG_CONFIG || {};
   const QL = window.QGLogic;
+  const QM = window.QGMedia;
 
   // --- htm + styles en ligne (style="…", style-hover, style-active) -----------------------------
   const ruleCache = new Map();
@@ -94,6 +95,8 @@
     bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
     walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
     nav: 'M3 11 21 3l-8 18-2-8z',
+    play: 'M8 5.5v13l11-6.5z',
+    spin: 'M12 3a9 9 0 1 0 9 9',
     chat: 'M4 20l1.3-3.9A8 8 0 1 1 8 19zM9 10h6M9 13.5h4',
     wheel: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
     car: 'M5 17h14M6.5 17l1.6-5.2A2 2 0 0 1 10 10.4h4a2 2 0 0 1 1.9 1.4L17.5 17M5 17v2M19 17v2M8 14.5h.01M16 14.5h.01',
@@ -122,6 +125,76 @@
     chip: (on, solid) => `min-height:40px;padding:0 14px;border-radius:12px;border:0;background:${on ? (solid ? 'var(--pri)' : 'var(--accsoft)') : 'var(--bg2)'};color:${on ? (solid ? '#ffffff' : 'var(--acctext)') : 'var(--ink2)'};font-weight:600;font-size:14px;cursor:pointer`
   };
   const TINTS = [['#e7eefc', '#3f51e6'], ['#ecebff', '#5a48d6'], ['#ffe8f0', '#c81e5c'], ['#e3f0ff', '#1d5fc4']];
+
+  // --- photos et vidéos d'un post ---------------------------------------------------------------
+  // Une seule, ou plusieurs à faire glisser du doigt. Dans le fil : des images seulement (une vidéo
+  // montre son aperçu). En grand (full) : la vidéo affichée se lance, les autres ne chargent rien.
+  class Media extends React.Component {
+    constructor(props) {
+      super(props);
+      this.state = { i: Math.min(props.start || 0, props.media.length - 1) };
+      this.box = React.createRef();
+      this.onScroll = () => {
+        const b = this.box.current; if (!b || !b.clientWidth) return;
+        const i = Math.max(0, Math.min(this.props.media.length - 1, Math.round(b.scrollLeft / b.clientWidth)));
+        if (i !== this.state.i) this.setState({ i });
+      };
+      this.onKey = (e) => { if (e.key === 'ArrowRight') this.move(1); if (e.key === 'ArrowLeft') this.move(-1); };
+    }
+    componentDidMount() {
+      const b = this.box.current;
+      if (b && this.state.i) { b.style.scrollBehavior = 'auto'; b.scrollLeft = this.state.i * b.clientWidth; b.style.scrollBehavior = ''; }
+      if (this.props.full) window.addEventListener('keydown', this.onKey);
+    }
+    componentWillUnmount() { window.removeEventListener('keydown', this.onKey); }
+    move(d) {
+      const b = this.box.current; if (!b) return;
+      const i = Math.max(0, Math.min(this.props.media.length - 1, this.state.i + d));
+      b.scrollTo({ left: i * b.clientWidth, behavior: this.props.reduced ? 'auto' : 'smooth' });
+    }
+    render() {
+      const { media, by, place, full, saving, onOpen, onSave, onClose } = this.props, n = media.length, cur = this.state.i;
+      const who = by || 'quelqu’un';
+      const round = 'border-radius:50%;border:0;background:rgba(15,19,48,.62);color:#ffffff;display:grid;place-items:center;cursor:pointer';
+      const slide = (m, i) => {
+        const video = m.type === 'video', what = (video ? 'Vidéo' : 'Photo') + ' de ' + who + (n > 1 ? ', ' + (i + 1) + ' sur ' + n : '');
+        if (full) return html`<div key=${i} onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }} style="height:100%;box-sizing:border-box;padding:calc(84px + env(safe-area-inset-top)) 12px calc(64px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center">
+          ${video
+            ? (i === cur ? html`<video key=${m.src} src=${m.src} poster=${m.poster || undefined} controls=${true} autoPlay=${true} playsInline=${true} preload="metadata" aria-label=${what} style="max-width:100%;max-height:100%;border-radius:20px;background:#000000"></video>` : html`<img src=${m.poster} alt=${what} style="max-width:100%;max-height:100%;border-radius:20px;object-fit:contain" />`)
+            : html`<img src=${m.src} alt=${what} loading=${Math.abs(i - cur) <= 1 ? 'eager' : 'lazy'} style="max-width:100%;max-height:100%;border-radius:20px;object-fit:contain" />`}
+        </div>`;
+        return html`<button key=${i} onClick=${() => onOpen(i)} aria-label=${(video ? 'Lire : ' : 'Voir en grand : ') + what} style=${'position:relative;padding:0;border:0;background:var(--bg2);cursor:' + (video ? 'pointer' : 'zoom-in')}>
+          <img src=${video ? m.poster : m.src} alt=${what + (place ? ', ' + place : '')} loading="lazy" decoding="async" onLoad=${(e) => { e.currentTarget.style.opacity = '1'; }} onError=${(e) => { e.currentTarget.style.opacity = '1'; }} style="display:block;width:100%;height:${n > 1 ? 280 : 240}px;object-fit:cover;opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)" />
+          ${video && html`<${React.Fragment}>
+            <span aria-hidden="true" style="position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(15,19,48,.62);color:#ffffff;display:grid;place-items:center"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d=${I.play} /></svg></span>
+            ${m.dur ? html`<span style="position:absolute;left:12px;bottom:12px;padding:4px 9px;border-radius:999px;background:rgba(15,19,48,.62);color:#ffffff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums">${Math.floor(m.dur / 60) + ':' + String(Math.floor(m.dur % 60)).padStart(2, '0')}</span>` : null}
+          <//>`}
+        </button>`;
+      };
+      const m = media[cur] || media[0], busy = saving === m.src;
+      const arrow = (d, label) => html`<button className="qg-arrow" onClick=${(e) => { e.stopPropagation(); this.move(d); }} aria-label=${label} style=${'position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;' + (d < 0 ? 'left:10px' : 'right:10px') + ';' + round}>${Ico(d < 0 ? 'm15 6-6 6 6 6' : I.chevron, 20, 2.4)}</button>`;
+      const save = html`<button onClick=${() => { if (!saving) onSave(m, cur); }} aria-label=${(m.type === 'video' ? 'Télécharger la vidéo' : 'Télécharger la photo') + (n > 1 ? ' ' + (cur + 1) + ' sur ' + n : '')} style=${(full ? 'width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;display:grid;place-items:center;cursor:pointer' : 'position:absolute;top:10px;right:10px;width:44px;height:44px;' + round)}><span className=${busy ? 'qg-spin' : undefined} style="display:grid;place-items:center">${Ico(busy ? I.spin : I.download, 20, 2.2)}</span></button>`;
+      const count = n > 1 && html`<span aria-live="polite" style=${'padding:5px 11px;border-radius:999px;color:#ffffff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;background:' + (full ? 'rgba(255,255,255,.14)' : 'rgba(15,19,48,.62);position:absolute;top:17px;left:12px;pointer-events:none')}>${cur + 1}/${n}</span>`;
+      const dots = n > 1 && n <= 8 && html`<span aria-hidden="true" style=${'display:flex;justify-content:center;gap:6px;' + (full ? 'position:absolute;left:0;right:0;bottom:calc(30px + env(safe-area-inset-bottom));pointer-events:none' : '')}>${media.map((_, j) => html`<span key=${j} style=${'width:7px;height:7px;border-radius:50%;transition:background .2s;background:' + (j === cur ? (full ? '#ffffff' : 'var(--pri)') : (full ? 'rgba(255,255,255,.35)' : 'var(--line)'))}></span>`)}</span>`;
+      if (full) return html`<${React.Fragment}>
+        <div ref=${this.box} className="qg-swipe" onScroll=${this.onScroll} style="width:100%;height:100%">${media.map(slide)}</div>
+        ${n > 1 && cur > 0 && arrow(-1, 'Précédente')}${n > 1 && cur < n - 1 && arrow(1, 'Suivante')}
+        <div style="position:absolute;top:calc(18px + env(safe-area-inset-top));left:18px;right:18px;display:flex;align-items:center;gap:10px;pointer-events:none">
+          ${count}<span style="flex:1"></span><span style="pointer-events:auto;display:flex;gap:10px">${save}
+          <button onClick=${onClose} aria-label="Fermer" style="width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button></span>
+        </div>
+        ${dots}
+      <//>`;
+      return html`<div style="display:flex;flex-direction:column;gap:10px">
+        <div role=${n > 1 ? 'group' : undefined} aria-label=${n > 1 ? QL.mediaLabel(media) + ', à faire glisser' : undefined} style="position:relative;border-radius:20px;overflow:hidden;background:var(--bg2)">
+          <div ref=${this.box} className="qg-swipe" onScroll=${this.onScroll}>${media.map(slide)}</div>
+          ${n > 1 && cur > 0 && arrow(-1, 'Précédente')}${n > 1 && cur < n - 1 && arrow(1, 'Suivante')}
+          ${count}${save}
+        </div>
+        ${dots}
+      </div>`;
+    }
+  }
 
   class App extends React.Component {
     static TAGS = ['Voiture', 'Bouffe', 'Boissons', 'Enceinte', 'Jeux', 'Matériel'];
@@ -183,7 +256,7 @@
         people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [], events: [], payments: [],
         me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
         screen: this.startProfil ? 'profil' : this.startIdee ? 'programme' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
-        sheet: null, target: null, lightbox: '', toast: '', busy: false,
+        sheet: null, target: null, lightbox: '', saving: '', upText: '', toast: '', busy: false,
         search: '', sort: 'recent', tab: 'tout', day: null,
         pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
         infosEdit: false, infosDraft: null, wifiShown: false, copied: '',
@@ -536,21 +609,37 @@
       const names = s.people.filter((x) => x.status !== 'absent').map((x) => x.name);
       const fail = (error) => this.setState({ pub: Object.assign({}, p, { error }) });
       if (p.type === 'photo') {
-        if (!p.files.length) return fail('Choisis au moins une photo.');
-        this.setState({ busy: true }); this.flash(p.files.length > 1 ? 'Envoi de ' + p.files.length + ' photos…' : 'Envoi de la photo…');
-        const out = []; let failed = 0;
-        for (const f of p.files) {
+        if (!p.files.length) return fail('Choisis au moins une photo ou une vidéo.');
+        const id = this.uid('ph'), n = p.files.length, media = []; let failed = 0, why = '';
+        const say = (text) => this.setState({ upText: text });
+        this.setState({ busy: true }); say('Envoi…');
+        const sleep = p.files.some((f) => f.video) ? await QM.stayAwake() : () => {};
+        for (let i = 0; i < n; i++) {
+          const f = p.files[i], pre = n > 1 ? (i + 1) + '/' + n + ' · ' : '', key = id + '-' + (i + 1);
           try {
-            const id = this.uid('ph');
-            const up = await this.store.uploadPhoto(id, await this.shrink(f.file, 1280));
-            out.push({ id, by: me, at: Date.now(), src: up.src, path: up.path || '', caption: p.caption.trim(), place: p.place.trim(), likes: [] });
-          } catch (e) { failed++; }
+            if (f.video) {
+              say(pre + 'Préparation de la vidéo…');
+              const v = await QM.prepareVideo(f.file, (pct) => say(pre + 'Préparation de la vidéo ' + pct + ' %'));
+              say(pre + 'Envoi de la vidéo…');
+              const up = await this.store.uploadVideo(key, v.blob, v.type, v.ext, (pct) => say(pre + 'Envoi de la vidéo ' + pct + ' %'));
+              const po = await this.store.uploadPhoto(key + '-apercu', v.poster);
+              media.push({ type: 'video', src: up.src, path: up.path || '', poster: po.src, posterPath: po.path || '', w: v.w, h: v.h, dur: v.dur });
+            } else {
+              say(pre + 'Envoi de la photo…');
+              const up = await this.store.uploadPhoto(key, await this.shrink(f.file, QM.PHOTO_SIDE));
+              media.push({ type: 'image', src: up.src, path: up.path || '' });
+            }
+          } catch (e) { failed++; why = (e && e.say) || why; }
         }
+        sleep();
+        this.setState({ busy: false, upText: '' });
+        if (!media.length) return fail(why || 'L’envoi a échoué. Vérifie ta connexion et réessaie.');
         p.files.forEach((f) => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } });
-        this.setState({ busy: false });
-        if (!out.length) return fail('L’envoi a échoué. Vérifie ta connexion et réessaie.');
-        this.commit('photos', out.concat(this.state.photos)).then((ok) => ok && this.notify('photos', out.map((x) => x.id)));
-        return this.finishPub((out.length > 1 ? out.length + ' photos publiées.' : 'Photo publiée.') + (failed ? ' ' + failed + ' n’a pas pu partir.' : ''));
+        // src et path : première image, pour un téléphone resté sur l'ancienne version.
+        const first = media[0], cover = first.type === 'video' ? { src: first.poster, path: first.posterPath } : { src: first.src, path: first.path };
+        this.commit('photos', [Object.assign({ id, by: me, at: Date.now(), caption: p.caption.trim(), place: p.place.trim(), likes: [], media }, cover)].concat(this.state.photos)).then((ok) => ok && this.notify('photos', [id]));
+        const done = QL.mediaLabel(media);
+        return this.finishPub(failed ? 'Publié, mais ' + failed + ' fichier' + (failed > 1 ? 's n’ont' : ' n’a') + ' pas pu partir. ' + why : 'C’est en ligne : ' + done + '.');
       }
       if (p.type === 'quote') {
         const text = p.text.trim().replace(/^[«"\s]+|[»"\s]+$/g, '');
@@ -599,7 +688,7 @@
       const t = this.state.target; if (!t) return null;
       if (t.kind === 'expense') { const e = this.state.expenses.find((x) => x.id === t.id); return e ? { kind: 'expense', item: e } : null; }
       if (t.kind === 'quote') { const q = this.state.quotes.find((x) => x.id === t.id); return q ? { kind: 'quote', item: q } : null; }
-      if (t.kind === 'photo') { const ph = this.state.photos.find((x) => x.id === t.id); return ph ? { kind: 'photo', item: ph } : null; }
+      if (t.kind === 'photo') { const ph = this.posts().find((x) => x.ids.includes(t.id)); return ph ? { kind: 'photo', item: ph } : null; }
       if (t.kind === 'spot') { const sp = this.state.spots.find((x) => x.id === t.id); return sp ? { kind: 'spot', item: sp } : null; }
       if (t.kind === 'payment') { const r = (this.state.payments || []).find((x) => x.id === t.id); return r ? { kind: 'payment', item: r } : null; }
       return null;
@@ -607,12 +696,37 @@
     doDelete() {
       const info = this.targetInfo(); if (!info) return this.closeSheet();
       const id = info.item.id;
-      if (info.kind === 'photo') { this.commit('photos', this.state.photos.filter((x) => x.id !== id), 'Photo supprimée. Personne n’a rien vu.'); this.store.removePhotoFile(info.item); }
+      if (info.kind === 'photo') { const p = info.item; this.commit('photos', this.state.photos.filter((x) => !p.ids.includes(x.id)), (p.media.length > 1 ? 'Post supprimé.' : p.media[0] && p.media[0].type === 'video' ? 'Vidéo supprimée.' : 'Photo supprimée.') + ' Personne n’a rien vu.'); this.store.removeFiles(QL.mediaPaths(p.media)); }
       if (info.kind === 'quote') this.commit('quotes', this.state.quotes.filter((x) => x.id !== id), 'Dinguerie effacée. Personne n’a rien dit.');
       if (info.kind === 'expense') this.commit('expenses', this.state.expenses.filter((x) => x.id !== id), 'Dépense supprimée.');
       if (info.kind === 'payment') this.commit('payments', (this.state.payments || []).filter((x) => x.id !== id), 'Remboursement annulé. La dette revient dans les comptes.');
       if (info.kind === 'spot') { this.commit('spots', this.state.spots.filter((x) => x.id !== id), 'Adresse retirée.'); this.setState({ selected: 'home' }); }
       this.closeSheet();
+    }
+
+    // ---------- photos et vidéos ----------
+    // Posts du fil, recalculés seulement quand les photos changent.
+    posts() {
+      if (this.postsOf !== this.state.photos) { this.postsOf = this.state.photos; this.postsList = QL.photoPosts(this.state.photos); }
+      return this.postsList;
+    }
+    likePost(post) {
+      const me = this.state.me; if (!me) return;
+      const on = !post.likes.includes(me);
+      this.commit('photos', this.state.photos.map((x) => !post.ids.includes(x.id) || (on && x.id !== post.id) ? x : Object.assign({}, x, { likes: QL.setMember(x.likes, me, on) })));
+    }
+    openMedia(post, i) { this.setState({ lightbox: { media: post.media, by: post.by, start: i || 0 }, lightboxOut: false, sheet: null, target: null, sheetOut: false }); }
+    // Télécharger une photo ou une vidéo sur le téléphone.
+    async saveMedia(m, by, i) {
+      const video = m.type === 'video';
+      const name = 'Le-QG_' + (by || 'photo') + '_' + (i + 1) + '-' + String(m.path || m.src).split('/').pop().replace(/\.\w+$/, '').slice(-6) + (video ? (/\.(mov|webm)$/.exec(m.src) || ['.mp4'])[0] : '.jpg');
+      this.setState({ saving: m.src });
+      try {
+        const r = await QM.save(m.src, name, this.isIOS);
+        if (r === 'ok') this.flash(video ? 'Vidéo enregistrée dans tes téléchargements.' : 'Photo enregistrée dans tes téléchargements.');
+        if (r === 'again') this.flash('C’est prêt. Touche encore le bouton pour enregistrer.');
+      } catch (e) { this.flash('Téléchargement impossible. Vérifie ta connexion.'); }
+      this.setState({ saving: '' });
     }
 
     // ---------- likes, votes, créneaux ----------
@@ -943,9 +1057,8 @@
         ${this.renderSheet(t)}
         ${this.renderTuto()}
         ${this.renderPop()}
-        ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="Photo en grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} onClick=${(e) => { if (e.target === e.currentTarget) this.closeLightbox(); }} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.94);display:flex;align-items:center;justify-content:center;padding:20px">
-          <img className=${st.lightboxOut ? 'qg-pop qg-pop--out' : 'qg-pop'} src=${st.lightbox} alt="Photo en grand" style="max-width:100%;max-height:82vh;border-radius:20px;object-fit:contain" />
-          <button onClick=${() => this.closeLightbox()} aria-label="Fermer la photo" style="position:absolute;top:calc(18px + env(safe-area-inset-top));right:18px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button>
+        ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="En grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.96)">
+          <${Media} full=${true} media=${st.lightbox.media} by=${st.lightbox.by} start=${st.lightbox.start} saving=${st.saving} reduced=${this.reduced} onSave=${(m, i) => this.saveMedia(m, st.lightbox.by, i)} onClose=${() => this.closeLightbox()} />
         </div>`}
         ${this.renderAnim()}
         ${st.toast && html`<div role="status" style="position:fixed;left:20px;right:20px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:1300;display:flex;justify-content:center;pointer-events:none"><span key=${st.toast} className=${st.toastOut ? 'qg-toast qg-toast--out' : 'qg-toast'} style="max-width:440px;padding:12px 18px;border-radius:999px;background:#151a3b;color:#ffffff;font-size:14px;font-weight:700;text-align:center;box-shadow:0 12px 30px rgba(21,26,59,.3)">${st.toast}</span></div>`}
@@ -1149,7 +1262,7 @@
     feedItems() {
       const st = this.state, me = st.me;
       const items = [];
-      st.photos.forEach((p) => items.push({ kind: 'photo', item: p, at: p.at || 0, by: p.by }));
+      this.posts().forEach((p) => items.push({ kind: 'photo', item: p, at: p.at || 0, by: p.by }));
       st.quotes.forEach((q) => items.push({ kind: 'quote', item: q, at: q.at || 0, by: q.by || q.author }));
       st.events.filter((e) => e.kind === 'idea' && e.by).forEach((e) => items.push({ kind: 'idea', item: e, at: e.createdAt || 0, by: e.by }));
       const lastExp = st.expenses.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
@@ -1195,11 +1308,12 @@
       const nowKey = this.dayKey(new Date(st.now));
       const liveIdx = Math.max(0, days.findIndex((d) => d.key === nowKey));
       const nextLive = plans.find((e) => this.evTime(e) >= st.now) || null;
-      const totalLikes = st.photos.concat(st.quotes).reduce((a, x) => a + (x.likes || []).length, 0);
+      const shots = this.posts().reduce((a, p) => a.concat(p.media), []), clips = shots.filter((m) => m.type === 'video').length;
+      const totalLikes = this.posts().concat(st.quotes).reduce((a, x) => a + (x.likes || []).length, 0);
       const totalSpent = st.expenses.reduce((a, e) => a + (e.amount || 0), 0);
       const like = (kind, x) => {
         const liked = (x.likes || []).includes(me), n = (x.likes || []).length;
-        return html`<button onClick=${() => this.toggleIn(kind, x.id, 'likes')} aria-pressed=${liked} style=${'display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;flex:none;background:' + (liked ? '#d42a6a' : 'var(--card)') + ';color:' + (liked ? '#ffffff' : 'var(--acctext)')}>${Flame(liked)}Culte · ${n}</button>`;
+        return html`<button onClick=${() => kind === 'photos' ? this.likePost(x) : this.toggleIn(kind, x.id, 'likes')} aria-pressed=${liked} style=${'display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:0;font:inherit;font-weight:700;font-size:14px;cursor:pointer;flex:none;background:' + (liked ? '#d42a6a' : 'var(--card)') + ';color:' + (liked ? '#ffffff' : 'var(--acctext)')}>${Flame(liked)}Culte · ${n}</button>`;
       };
       const likers = (x) => { const l = (x.likes || []), others = l.filter((n) => n !== me); if (l.includes(me)) return others.length ? 'Toi et ' + others.length + ' autre' + (others.length > 1 ? 's' : '') : 'Toi'; if (!others.length) return 'Sois le premier'; return others.slice(0, 2).join(', ') + (others.length > 2 ? ' et ' + (others.length - 2) + ' autres' : ''); };
       const names = people.filter((p) => p.status !== 'absent').map((p) => p.name);
@@ -1209,8 +1323,8 @@
         const x = it.item;
         if (it.kind === 'photo') return html`<article key=${x.id} className="qg-item" style=${S.card + ';padding:14px;display:flex;flex-direction:column;gap:12px'}>
           <div style="display:flex;align-items:center;gap:10px">${Av(this.av(this.pName(x.by), x.by), 40, 16)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:700;font-size:15px">${x.by || 'Quelqu’un'}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}${x.place ? ' · ' + x.place : ''}</span></span>
-            <button onClick=${() => this.openSheet('actions', { kind: 'photo', id: x.id })} aria-label=${'Options de la photo de ' + (x.by || 'quelqu’un')} style=${S.icoBtn}>${Dots()}</button></div>
-          <button onClick=${() => this.setState({ lightbox: x.src, lightboxOut: false })} aria-label=${'Voir la photo de ' + (x.by || 'quelqu’un') + ' en grand'} style="padding:0;border:0;background:transparent;cursor:zoom-in"><img src=${x.src} alt=${'Photo postée par ' + (x.by || 'quelqu’un') + (x.place ? ', ' + x.place : '')} loading="lazy" decoding="async" onLoad=${(e) => { e.currentTarget.style.opacity = '1'; }} onError=${(e) => { e.currentTarget.style.opacity = '1'; }} style="display:block;width:100%;height:240px;object-fit:cover;border-radius:20px;background:var(--bg2);opacity:0;transition:opacity var(--qg-slow) var(--qg-ease)" /></button>
+            <button onClick=${() => this.openSheet('actions', { kind: 'photo', id: x.id })} aria-label=${'Options du post de ' + (x.by || 'quelqu’un')} style=${S.icoBtn}>${Dots()}</button></div>
+          <${Media} media=${x.media} by=${x.by} place=${x.place} saving=${st.saving} reduced=${this.reduced} onOpen=${(i) => this.openMedia(x, i)} onSave=${(m, i) => this.saveMedia(m, x.by, i)} />
           ${x.caption && html`<p style="margin:0;font-size:15px;line-height:1.45">${x.caption}</p>`}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${like('photos', x)}<span style="font-size:13px;color:var(--ink2);text-align:right">${likers(x)}</span></div>
         </article>`;
@@ -1296,12 +1410,12 @@
             ${phase === 'fini' && html`<div style="position:relative;overflow:hidden;padding:22px;border-radius:28px;background:#151a3b;color:#ffffff;display:flex;flex-direction:column;gap:14px">
               <span style="font-size:14px;font-weight:600;color:#c9cff2">Le week-end en chiffres</span>
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-                ${[[st.photos.length, st.photos.length > 1 ? 'photos' : 'photo'], [st.quotes.length, st.quotes.length > 1 ? 'dingueries' : 'dinguerie'], [totalLikes, totalLikes > 1 ? 'cultes' : 'culte'], [this.eur(totalSpent), 'dépensés']].map(([v, l]) => html`<span key=${l} style="padding:12px;border-radius:16px;background:rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px"><span style="font-size:24px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:#c9cff2">${l}</span></span>`)}
+                ${[[shots.length, clips ? 'photos et vidéos' : shots.length > 1 ? 'photos' : 'photo'], [st.quotes.length, st.quotes.length > 1 ? 'dingueries' : 'dinguerie'], [totalLikes, totalLikes > 1 ? 'cultes' : 'culte'], [this.eur(totalSpent), 'dépensés']].map(([v, l]) => html`<span key=${l} style="padding:12px;border-radius:16px;background:rgba(255,255,255,.08);display:flex;flex-direction:column;gap:2px"><span style="font-size:24px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:#c9cff2">${l}</span></span>`)}
               </div>
             </div>`}
           </div>
           <div role="tablist" aria-label="Filtrer le fil" style="display:flex;gap:8px;overflow-x:auto;padding:20px 20px 0;scrollbar-width:none">
-            ${[['tout', 'Tout'], ['photos', 'Photos'], ['punchlines', 'Dingueries'], ['programme', 'Idées et dépenses']].map(([key, label]) => { const on = st.tab === key; return html`<button key=${key} role="tab" aria-selected=${on} onClick=${() => this.setState({ tab: key })} style=${'flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:12px;border:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'var(--bg2)') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 6px 18px var(--shadow)' : 'none')}><span aria-hidden="true" style=${'width:6px;height:6px;border-radius:50%;background:' + (on ? 'var(--acc)' : 'transparent')}></span>${label}</button>`; })}
+            ${[['tout', 'Tout'], ['photos', 'Photos et vidéos'], ['punchlines', 'Dingueries'], ['programme', 'Idées et dépenses']].map(([key, label]) => { const on = st.tab === key; return html`<button key=${key} role="tab" aria-selected=${on} onClick=${() => this.setState({ tab: key })} style=${'flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:12px;border:0;font:inherit;font-weight:600;font-size:14px;cursor:pointer;background:' + (on ? 'var(--card)' : 'var(--bg2)') + ';color:' + (on ? 'var(--ink)' : 'var(--ink2)') + ';box-shadow:' + (on ? '0 6px 18px var(--shadow)' : 'none')}><span aria-hidden="true" style=${'width:6px;height:6px;border-radius:50%;background:' + (on ? 'var(--acc)' : 'transparent')}></span>${label}</button>`; })}
           </div>
           ${phase !== 'avant' && html`<${React.Fragment}>
           <div style="display:flex;flex-direction:column;gap:12px;padding-top:24px">
@@ -1427,18 +1541,18 @@
         </div>
         <div style="min-height:calc(100svh - 140px);box-sizing:border-box;display:flex;flex-direction:column;gap:22px;padding:var(--sheetpad) 20px calc(32px + env(safe-area-inset-bottom));background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
           ${!p.editId && html`<div style="display:flex;flex-direction:column;gap:10px"><span style=${S.label}>Tu publies quoi${NB}?</span>
-            <div role="radiogroup" aria-label="Type de publication" style="display:flex;flex-wrap:wrap;gap:8px">${[['photo', 'Photo'], ['quote', 'Dinguerie'], ['expense', 'Dépense'], ['idea', 'Idée']].map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${p.type === k} onClick=${() => this.setPub({ type: k })} style=${S.chip(p.type === k, true) + ';min-height:44px;padding:0 16px'}>${l}</button>`)}</div>
+            <div role="radiogroup" aria-label="Type de publication" style="display:flex;flex-wrap:wrap;gap:8px">${[['photo', 'Photo ou vidéo'], ['quote', 'Dinguerie'], ['expense', 'Dépense'], ['idea', 'Idée']].map(([k, l]) => html`<button key=${k} role="radio" aria-checked=${p.type === k} onClick=${() => this.setPub({ type: k })} style=${S.chip(p.type === k, true) + ';min-height:44px;padding:0 16px'}>${l}</button>`)}</div>
           </div>`}
           ${p.type === 'photo' && html`<${React.Fragment}>
-            <input ref=${this.fileRef} type="file" accept="image/*" multiple onChange=${(e) => { const files = Array.from(e.target.files || []).filter((f) => /^image\//.test(f.type)).map((f) => ({ file: f, url: URL.createObjectURL(f) })); e.target.value = ''; this.setPub({ files: p.files.concat(files) }); }} style="display:none" />
+            <input ref=${this.fileRef} type="file" accept="image/*,video/*" multiple onChange=${(e) => { const files = Array.from(e.target.files || []).filter((f) => QM.kindOf(f)).map((f) => ({ file: f, video: QM.kindOf(f) === 'video', url: URL.createObjectURL(f) })); e.target.value = ''; this.setPub({ files: p.files.concat(files) }); }} style="display:none" />
             ${p.files.length ? html`<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
-              ${p.files.map((f, i) => html`<span key=${f.url} style="position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--bg2)"><img src=${f.url} alt="Photo choisie" style="width:100%;height:100%;object-fit:cover" /><button onClick=${() => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } this.setPub({ files: p.files.filter((_, j) => j !== i) }); }} aria-label="Retirer cette photo" style="position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(21,26,59,.7);color:#ffffff;font-size:16px;line-height:1;cursor:pointer">×</button></span>`)}
-              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} aria-label="Ajouter d’autres photos" style="aspect-ratio:1;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:grid;place-items:center;cursor:pointer">${Ico(I.plus, 24, 2.4)}</button>
+              ${p.files.map((f, i) => html`<span key=${f.url} style="position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--bg2)">${f.video ? html`<${React.Fragment}><video src=${f.url + '#t=0.1'} muted=${true} playsInline=${true} preload="metadata" aria-label="Vidéo choisie" style="width:100%;height:100%;object-fit:cover"></video><span aria-hidden="true" style="position:absolute;left:6px;bottom:6px;width:26px;height:26px;border-radius:50%;background:rgba(21,26,59,.7);color:#ffffff;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d=${I.play} /></svg></span><//>` : html`<img src=${f.url} alt="Photo choisie" style="width:100%;height:100%;object-fit:cover" />`}<button disabled=${st.busy} onClick=${() => { try { URL.revokeObjectURL(f.url); } catch (e) { /* rien */ } this.setPub({ files: p.files.filter((_, j) => j !== i) }); }} aria-label=${f.video ? 'Retirer cette vidéo' : 'Retirer cette photo'} style="position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(21,26,59,.7);color:#ffffff;font-size:16px;line-height:1;cursor:pointer">×</button></span>`)}
+              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} disabled=${st.busy} aria-label="Ajouter d’autres photos ou vidéos" style="aspect-ratio:1;border-radius:16px;border:1.5px dashed var(--ink3);background:transparent;color:var(--pritext);display:grid;place-items:center;cursor:pointer">${Ico(I.plus, 24, 2.4)}</button>
             </div>` : html`<div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 20px;border-radius:24px;border:1.5px dashed var(--ink3);background:var(--bg2);text-align:center">
               <span aria-hidden="true" style=${S.tile('var(--card)', 'var(--pritext)', 56) + ';border-radius:18px'}>${Ico(I.image, 26)}</span>
-              <span style="font-size:16px;font-weight:700">Balance tes photos</span>
-              <span style="font-size:13px;line-height:1.4;color:var(--ink2)">Pellicule ou appareil photo. Elles sont réduites pour rester légères.</span>
-              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} style="min-height:44px;padding:0 20px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:14px;cursor:pointer">Choisir des photos</button>
+              <span style="font-size:16px;font-weight:700">Balance tes photos et vidéos</span>
+              <span style="font-size:13px;line-height:1.4;color:var(--ink2)">Plusieurs d’un coup${NB}: elles font un seul post, à faire glisser. Vidéos${NB}: 3 minutes max.</span>
+              <button onClick=${() => this.fileRef.current && this.fileRef.current.click()} style="min-height:44px;padding:0 20px;border-radius:14px;border:0;background:var(--pri);color:#ffffff;font:inherit;font-weight:700;font-size:14px;cursor:pointer">Choisir dans ma galerie</button>
             </div>`}
             ${field('Légende', p.caption, (e) => this.setPub({ caption: e.target.value }), 'Raconte, sans balancer personne')}
             ${field('Où', p.place, (e) => this.setPub({ place: e.target.value }), 'Pont des Amours, le QG, le télésiège…')}
@@ -1478,7 +1592,8 @@
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:14px">
             ${p.error && html`<p role="alert" style="margin:0;font-size:14px;font-weight:600;color:var(--acctext)">${p.error}</p>`}
             <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:var(--bg2)">${Av(meAv, 36, 15)}<span style="font-size:14px;line-height:1.35"><span style="color:var(--ink2)">Publié au nom de</span> <strong>${me}</strong></span></div>
-            <button onClick=${() => { if (!st.busy) this.publish(); }} disabled=${st.busy} style=${S.cta + ';min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32);opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? 'Envoi en cours…' : (p.editId ? 'Enregistrer la dépense' : { photo: 'Publier', quote: 'Afficher au mur', expense: 'Ajouter la dépense', idea: 'Proposer l’idée' }[p.type])}</button>
+            ${st.busy && p.files.some((f) => f.video) && html`<p role="status" style="margin:0;font-size:13px;font-weight:600;line-height:1.4;color:var(--ink2)">Garde l’appli ouverte${NB}: une vidéo peut prendre une minute.</p>`}
+            <button onClick=${() => { if (!st.busy) this.publish(); }} disabled=${st.busy} style=${S.cta + ';min-height:58px;box-shadow:0 14px 28px rgba(63,81,230,.32);opacity:' + (st.busy ? 0.6 : 1)}>${st.busy ? (st.upText || 'Envoi en cours…') : (p.editId ? 'Enregistrer la dépense' : { photo: 'Publier', quote: 'Afficher au mur', expense: 'Ajouter la dépense', idea: 'Proposer l’idée' }[p.type])}</button>
           </div>
         </div>
       <//>`;
@@ -1580,7 +1695,7 @@
     renderMoi(t, phase) {
       const st = this.state, me = st.me, p = this.meP(), meAv = this.av(p, me);
       if (!st.fiche && p) setTimeout(() => this.loadFiche(), 0);
-      const myPhotos = st.photos.filter((x) => x.by === me), myQuotes = st.quotes.filter((x) => (x.by || x.author) === me);
+      const myPhotos = this.posts().filter((x) => x.by === me), myShots = myPhotos.reduce((a, x) => a.concat(x.media), []), myQuotes = st.quotes.filter((x) => (x.by || x.author) === me);
       const cultes = myPhotos.concat(myQuotes).reduce((a, x) => a + (x.likes || []).length, 0);
       const info = this.infoRow(), canEdit = !!(p && p.orga), d = st.infosDraft || info;
       const ann = this.annonceRow();
@@ -1603,7 +1718,7 @@
         </div>
         <div style="min-height:70vh;display:flex;flex-direction:column;gap:16px;padding:var(--sheetpad) 20px 0;background:var(--bg);border-radius:var(--sheetr) var(--sheetr) 0 0">
           <div style=${S.card + ';border-radius:22px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px;text-align:center'}>
-            ${[[myQuotes.length, 'dinguerie' + (myQuotes.length > 1 ? 's' : '')], [myPhotos.length, 'photo' + (myPhotos.length > 1 ? 's' : '')], [cultes, cultes > 1 ? 'cultes reçus' : 'culte reçu']].map(([v, l]) => html`<span key=${l} style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:var(--ink2)">${l}</span></span>`)}
+            ${[[myQuotes.length, 'dinguerie' + (myQuotes.length > 1 ? 's' : '')], [myShots.length, myShots.some((m) => m.type === 'video') ? 'photos et vidéos' : 'photo' + (myShots.length > 1 ? 's' : '')], [cultes, cultes > 1 ? 'cultes reçus' : 'culte reçu']].map(([v, l]) => html`<span key=${l} style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:800">${v}</span><span style="font-size:12px;font-weight:600;color:var(--ink2)">${l}</span></span>`)}
           </div>
           <div style=${S.card + ';display:flex;flex-direction:column;gap:12px;padding:18px 18px 16px'}>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="display:flex;flex-direction:column;gap:2px"><h2 style=${S.h2}>Ma fiche</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">Vue par toute la bande</span></div><button onClick=${() => { this.loadFiche(); this.openSheet('fiche', null); }} style="flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--prisoft);color:var(--pritext);font:inherit;font-weight:700;font-size:13px;cursor:pointer">Modifier</button></div>
@@ -1834,7 +1949,7 @@
         const { all } = this.feedItems();
         const ann = this.annonceRow();
         const acts = all.filter((x) => x.at > 1e12).concat(ann.status === 'sent' && ann.sentAt ? [{ kind: 'annonce', at: ann.sentAt, by: '', item: {} }] : []).sort((a, b) => b.at - a.at).slice(0, 8);
-        const txt = (x) => x.kind === 'annonce' ? 'Le QG' + NB + ': une idée pour le week-end' + NB + '? Ajoute-la au programme, la bande votera.' : x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté une photo' + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.title : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
+        const txt = (x) => x.kind === 'annonce' ? 'Le QG' + NB + ': une idée pour le week-end' + NB + '? Ajoute-la au programme, la bande votera.' : x.kind === 'photo' ? (x.by === me ? 'Tu as' : x.by + ' a') + ' posté ' + QL.mediaLabel(x.item.media) + (x.item.place ? ' · ' + x.item.place : '') : x.kind === 'quote' ? 'Nouvelle dinguerie de ' + x.item.author : x.kind === 'idea' ? (x.by === me ? 'Tu proposes' : x.by + ' propose') + ' : ' + x.item.title : (x.by === me ? 'Tu as' : x.by + ' a') + ' ajouté une dépense : ' + x.item.label;
         const ico = { photo: I.image, quote: I.quote, idea: I.bulb, expense: I.euro, annonce: I.bell };
         body = html`<${React.Fragment}>
           <div style="display:flex;align-items:center;justify-content:space-between"><h2 style="margin:0;font-size:20px;font-weight:800">Activité de la bande</h2><span style="font-size:12px;font-weight:600;color:var(--ink2)">5 notifs max par jour</span></div>
@@ -1962,13 +2077,14 @@
       }
       if (st.sheet === 'actions' && info) {
         const x = info.item;
-        const title = info.kind === 'photo' ? 'Photo de ' + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : info.kind === 'payment' ? x.from + ' → ' + x.to : x.name;
-        const sub = info.kind === 'photo' ? this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : info.kind === 'payment' ? this.eur(x.amount) + ' · ' + (x.method || 'Remboursement') + ' · ' + this.ago(x.createdAt) : 'Ajouté par ' + x.by;
+        const multi = info.kind === 'photo' && x.media.length > 1, clip = info.kind === 'photo' && x.media[0] && x.media[0].type === 'video';
+        const title = info.kind === 'photo' ? (multi ? 'Post de ' : clip ? 'Vidéo de ' : 'Photo de ') + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : info.kind === 'payment' ? x.from + ' → ' + x.to : x.name;
+        const sub = info.kind === 'photo' ? (multi ? QL.mediaLabel(x.media) + ' · ' : '') + this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : info.kind === 'payment' ? this.eur(x.amount) + ' · ' + (x.method || 'Remboursement') + ' · ' + this.ago(x.createdAt) : 'Ajouté par ' + x.by;
         const opt = (lbl, icon, onClick, danger) => html`<button onClick=${onClick} style=${'display:flex;align-items:center;gap:14px;min-height:56px;padding:0 12px;border-radius:16px;border:0;font:inherit;text-align:left;font-size:15px;cursor:pointer;background:' + (danger ? 'var(--accsoft)' : 'transparent') + ';color:' + (danger ? 'var(--acctext)' : 'var(--ink)') + ';font-weight:' + (danger ? 700 : 600)}><span aria-hidden="true" style=${S.tile(danger ? 'var(--card)' : 'var(--prisoft)', danger ? '#d42a6a' : 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(icon, 20)}</span>${lbl}</button>`;
         body = html`<${React.Fragment}>
-          <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${x.src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${clip ? x.media[0].poster : (x.media[0] || {}).src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            ${info.kind === 'photo' && opt('Voir en grand', I.zoom, () => this.setState({ lightbox: x.src, lightboxOut: false, sheet: null, target: null, sheetOut: false }))}
+            ${info.kind === 'photo' && opt(clip ? 'Lire la vidéo' : 'Voir en grand', clip ? I.play : I.zoom, () => this.openMedia(x, 0))}
             ${info.kind === 'quote' && opt(st.copied === 'quote' ? 'Phrase copiée' : 'Copier la phrase', I.copy, () => this.copy('« ' + x.text + ' » ' + x.author, 'quote'))}
             ${info.kind === 'expense' && opt('Modifier la dépense', I.pen, () => this.editExpense(x.id))}
             ${opt(info.kind === 'expense' ? 'Supprimer la dépense' : info.kind === 'payment' ? 'Annuler le remboursement' : info.kind === 'spot' ? 'Retirer de la carte' : 'Supprimer pour tout le monde', I.trash, () => this.openSheet('confirm'), true)}
@@ -1978,7 +2094,7 @@
       }
       if (st.sheet === 'confirm' && info) {
         label = 'Confirmer la suppression';
-        const [ttl, txt] = info.kind === 'photo' ? ['Supprimer cette photo' + NB + '?', 'Elle disparaît du fil de toute la bande. Pas de retour en arrière possible.'] : info.kind === 'quote' ? ['Effacer cette dinguerie' + NB + '?', 'Elle disparaît du mur de toute la bande.'] : info.kind === 'expense' ? ['Supprimer cette dépense' + NB + '?', 'Les comptes de toute la bande sont recalculés.'] : info.kind === 'payment' ? ['Annuler ce remboursement' + NB + '?', 'La dette revient dans les comptes de toute la bande.'] : ['Retirer cette adresse' + NB + '?', 'Elle disparaît de la carte de toute la bande.'];
+        const [ttl, txt] = info.kind === 'photo' ? (info.item.media.length > 1 ? ['Supprimer ce post' + NB + '?', 'Les ' + info.item.media.length + ' disparaissent du fil de toute la bande (' + QL.mediaLabel(info.item.media) + '). Pas de retour en arrière possible.'] : ['Supprimer cette ' + (info.item.media[0] && info.item.media[0].type === 'video' ? 'vidéo' : 'photo') + NB + '?', 'Elle disparaît du fil de toute la bande. Pas de retour en arrière possible.']) : info.kind === 'quote' ? ['Effacer cette dinguerie' + NB + '?', 'Elle disparaît du mur de toute la bande.'] : info.kind === 'expense' ? ['Supprimer cette dépense' + NB + '?', 'Les comptes de toute la bande sont recalculés.'] : info.kind === 'payment' ? ['Annuler ce remboursement' + NB + '?', 'La dette revient dans les comptes de toute la bande.'] : ['Retirer cette adresse' + NB + '?', 'Elle disparaît de la carte de toute la bande.'];
         body = html`<${React.Fragment}>
           <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 4px;text-align:center"><span aria-hidden="true" style="width:64px;height:64px;border-radius:50%;background:var(--accsoft);color:#d42a6a;display:grid;place-items:center">${Ico(I.trash, 30)}</span><h2 style="margin:0;font-size:22px;font-weight:800;letter-spacing:-0.01em">${ttl}</h2><p style="margin:0;max-width:30ch;font-size:15px;line-height:1.45;color:var(--ink2)">${txt}</p></div>
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button onClick=${() => this.closeSheet()} style=${S.ghost + ';min-height:54px;font-size:16px'}>Annuler</button><button onClick=${() => this.doDelete()} style="min-height:54px;border-radius:18px;border:0;background:#d42a6a;color:#ffffff;font:inherit;font-weight:700;font-size:16px;cursor:pointer">${info.kind === 'payment' ? 'Oui, annuler' : 'Oui, supprimer'}</button></div>

@@ -205,6 +205,32 @@
     eq(L.routeLinks(pont, true).map((x) => x.key), ['google', 'apple']);
     eq(L.routeLinks(clusaz, false).map((x) => x.key), ['google', 'apple', 'waze']);
   });
+  // ------------------------------------------------------------ photos et vidéos
+  const t0 = 1797092761000;
+  const ph = (id, by, s, extra) => Object.assign({ id, by, at: t0 + s * 1000, src: id + '.jpg', path: id + '.jpg', caption: 'La rando', place: '', likes: [] }, extra || {});
+  test('photos : plusieurs photos envoyées d’un coup par l’ancienne version font un seul post', () => {
+    const posts = L.photoPosts([ph('c', 'Margaud', 2, { likes: ['Axel'] }), ph('b', 'Margaud', 1, { likes: ['Axel', 'Alice'] }), ph('a', 'Margaud', 0), ph('d', 'Margaud', 30, { caption: 'Autre' })]);
+    eq(posts.map((p) => p.ids), [['d'], ['a', 'b', 'c']]);
+    eq(posts[1].media.map((x) => x.src), ['a.jpg', 'b.jpg', 'c.jpg']);
+    eq(posts[1].likes, ['Axel', 'Alice']);
+  });
+  test('photos : pas de mélange entre personnes, légendes ou moments différents', () => {
+    eq(L.photoPosts([ph('a', 'Margaud', 0), ph('b', 'Alice', 1), ph('c', 'Margaud', 2)]).map((p) => p.ids), [['b'], ['a', 'c']]);
+    eq(L.photoPosts([ph('a', 'Margaud', 0), ph('b', 'Margaud', 120)]).length, 2);
+    eq(L.photoPosts([ph('a', 'Margaud', 0), ph('b', 'Margaud', 1, { place: 'Le lac' })]).length, 2);
+  });
+  test('photos : un post de la nouvelle version n’est jamais réuni avec un autre', () => {
+    const media = [{ type: 'image', src: 'x1', path: 'p1' }, { type: 'video', src: 'x2', path: 'p2', poster: 'x3', posterPath: 'p3' }];
+    const posts = L.photoPosts([ph('a', 'Margaud', 0), ph('b', 'Margaud', 1, { media }), ph('c', 'Margaud', 2, { media })]);
+    eq(posts.length, 3);
+    eq(posts[0].media.length, 2);
+    eq(L.mediaPaths(media), ['p1', 'p2', 'p3']);
+  });
+  test('photos : libellés', () => {
+    const i = { type: 'image', src: 'i' }, v = { type: 'video', src: 'v' };
+    eq([[i], [i, i, i], [v], [i, i, v], [v, v]].map(L.mediaLabel), ['une photo', '3 photos', 'une vidéo', '2 photos et une vidéo', '2 vidéos']);
+  });
+
   test('lien WhatsApp : seulement chat.whatsapp.com ou wa.me', () => {
     ok(L.waLinkOk('https://chat.whatsapp.com/LU6LxGhB67aFrRJtDYCPjk?s=cl&p=i&iam=2'));
     ok(L.waLinkOk('https://wa.me/33600000000'));
