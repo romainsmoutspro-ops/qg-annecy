@@ -89,28 +89,36 @@
   };
 
   // --- enregistrer sur le téléphone -----------------------------------------------------------
-  // iPhone : la feuille de partage (« Enregistrer l'image » la range dans Photos). Ailleurs :
-  // téléchargement direct. Réponse : 'ok', 'again' (toucher une 2e fois) ou 'cancel'.
-  let last = null; // dernier fichier récupéré : un second toucher n'attend plus
-  M.save = async (src, name, ios) => {
-    if (!last || last.src !== src) {
-      const r = await fetch(src); if (!r.ok) throw new Error('téléchargement ' + r.status);
-      const b = await r.blob(), type = b.type || (/\.mp4$/.test(name) ? 'video/mp4' : 'image/jpeg');
-      last = { src, file: new File([b], name, { type }) };
-    }
-    const file = last.file;
-    if (ios && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) {
+  // iPhone : la feuille de partage (« Enregistrer l'image » range tout dans Photos). Ailleurs :
+  // téléchargement direct. Réponse : 'ok', 'shared', 'again' (toucher une 2e fois) ou 'cancel'.
+  const kept = new Map(); // derniers fichiers récupérés : un second toucher n'attend plus
+  M.fetchFile = async (it) => {
+    if (kept.has(it.src)) return kept.get(it.src);
+    const r = await fetch(it.src); if (!r.ok) throw new Error('téléchargement ' + r.status);
+    const b = await r.blob(), type = b.type || (/\.mp4$/.test(it.name) ? 'video/mp4' : 'image/jpeg');
+    const file = new File([b], it.name, { type });
+    kept.set(it.src, file); if (kept.size > 20) kept.delete(kept.keys().next().value);
+    return file;
+  };
+  // items : [{ src, name }]
+  M.save = async (items, ios) => {
+    const files = [];
+    for (const it of items) files.push(await M.fetchFile(it));
+    if (ios && navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files }); return 'shared'; } catch (e) {
         if (e && e.name === 'AbortError') return 'cancel';
-        // Le téléchargement a duré trop longtemps : iOS exige un nouveau toucher.
+        // La préparation a duré trop longtemps : iOS exige un nouveau toucher.
         if (e && e.name === 'NotAllowedError') return 'again';
         throw e;
       }
     }
-    const url = URL.createObjectURL(file), a = document.createElement('a');
-    a.href = url; a.download = name; a.style.display = 'none';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    for (const file of files) {
+      const url = URL.createObjectURL(file), a = document.createElement('a');
+      a.href = url; a.download = file.name; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (files.length > 1) await new Promise((r) => setTimeout(r, 400));
+    }
     return 'ok';
   };
 

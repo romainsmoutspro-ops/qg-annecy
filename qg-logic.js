@@ -5,7 +5,7 @@
 
   // ---------------------------------------------------------------- versions
   // Version de l'appli : sert au service worker pour savoir qui doit recharger.
-  L.APP_VERSION = 4;
+  L.APP_VERSION = 5;
   // Version du tutoriel. On l'augmente quand on veut que tout le monde le revoie une fois.
   L.TUTORIAL_VERSION = 2;
   // seen : dernière version vue enregistrée sur le profil (serveur) ; local : copie sur ce téléphone.

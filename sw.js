@@ -6,7 +6,7 @@
 // - Bibliothèques versionnées (unpkg, jsdelivr) et polices Google : cache d'abord.
 // - Tout le reste (Supabase, tuiles de la carte, météo) ne passe jamais par ce cache :
 //   les données partagées viennent toujours de la base.
-const VERSION = 4; // à augmenter à chaque mise en ligne qui doit arriver sur tous les téléphones
+const VERSION = 5; // à augmenter à chaque mise en ligne qui doit arriver sur tous les téléphones
 const CACHE = 'le-qg-v' + VERSION;
 const SHELL = ['./', 'index.html', 'qg-logic.js', 'qg-media.js', 'qg-app.js', 'qg-store.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 const CDN = ['https://unpkg.com/', 'https://cdn.jsdelivr.net/', 'https://fonts.googleapis.com/', 'https://fonts.gstatic.com/'];

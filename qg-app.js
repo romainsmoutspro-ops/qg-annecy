@@ -96,7 +96,6 @@
     walk: 'M13 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM10 21l2-6-3-3 1-4 4 2 2 3M9 12l-3 2',
     nav: 'M3 11 21 3l-8 18-2-8z',
     play: 'M8 5.5v13l11-6.5z',
-    spin: 'M12 3a9 9 0 1 0 9 9',
     chat: 'M4 20l1.3-3.9A8 8 0 1 1 8 19zM9 10h6M9 13.5h4',
     wheel: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
     car: 'M5 17h14M6.5 17l1.6-5.2A2 2 0 0 1 10 10.4h4a2 2 0 0 1 1.9 1.4L17.5 17M5 17v2M19 17v2M8 14.5h.01M16 14.5h.01',
@@ -137,7 +136,7 @@
       this.onScroll = () => {
         const b = this.box.current; if (!b || !b.clientWidth) return;
         const i = Math.max(0, Math.min(this.props.media.length - 1, Math.round(b.scrollLeft / b.clientWidth)));
-        if (i !== this.state.i) this.setState({ i });
+        if (i !== this.state.i) { this.setState({ i }); if (this.props.onIndex) this.props.onIndex(i); }
       };
       this.onKey = (e) => { if (e.key === 'ArrowRight') this.move(1); if (e.key === 'ArrowLeft') this.move(-1); };
     }
@@ -153,7 +152,7 @@
       b.scrollTo({ left: i * b.clientWidth, behavior: this.props.reduced ? 'auto' : 'smooth' });
     }
     render() {
-      const { media, by, place, full, saving, onOpen, onSave, onClose } = this.props, n = media.length, cur = this.state.i;
+      const { media, by, place, full, onOpen, onClose } = this.props, n = media.length, cur = Math.min(this.state.i, media.length - 1);
       const who = by || 'quelqu’un';
       const round = 'border-radius:50%;border:0;background:rgba(15,19,48,.62);color:#ffffff;display:grid;place-items:center;cursor:pointer';
       const slide = (m, i) => {
@@ -171,17 +170,14 @@
           <//>`}
         </button>`;
       };
-      const m = media[cur] || media[0], busy = saving === m.src;
       const arrow = (d, label) => html`<button className="qg-arrow" onClick=${(e) => { e.stopPropagation(); this.move(d); }} aria-label=${label} style=${'position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;' + (d < 0 ? 'left:10px' : 'right:10px') + ';' + round}>${Ico(d < 0 ? 'm15 6-6 6 6 6' : I.chevron, 20, 2.4)}</button>`;
-      const save = html`<button onClick=${() => { if (!saving) onSave(m, cur); }} aria-label=${(m.type === 'video' ? 'Télécharger la vidéo' : 'Télécharger la photo') + (n > 1 ? ' ' + (cur + 1) + ' sur ' + n : '')} style=${(full ? 'width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;display:grid;place-items:center;cursor:pointer' : 'position:absolute;top:10px;right:10px;width:44px;height:44px;' + round)}><span className=${busy ? 'qg-spin' : undefined} style="display:grid;place-items:center">${Ico(busy ? I.spin : I.download, 20, 2.2)}</span></button>`;
       const count = n > 1 && html`<span aria-live="polite" style=${'padding:5px 11px;border-radius:999px;color:#ffffff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;background:' + (full ? 'rgba(255,255,255,.14)' : 'rgba(15,19,48,.62);position:absolute;top:17px;left:12px;pointer-events:none')}>${cur + 1}/${n}</span>`;
       const dots = n > 1 && n <= 8 && html`<span aria-hidden="true" style=${'display:flex;justify-content:center;gap:6px;' + (full ? 'position:absolute;left:0;right:0;bottom:calc(30px + env(safe-area-inset-bottom));pointer-events:none' : '')}>${media.map((_, j) => html`<span key=${j} style=${'width:7px;height:7px;border-radius:50%;transition:background .2s;background:' + (j === cur ? (full ? '#ffffff' : 'var(--pri)') : (full ? 'rgba(255,255,255,.35)' : 'var(--line)'))}></span>`)}</span>`;
       if (full) return html`<${React.Fragment}>
         <div ref=${this.box} className="qg-swipe" onScroll=${this.onScroll} style="width:100%;height:100%">${media.map(slide)}</div>
         ${n > 1 && cur > 0 && arrow(-1, 'Précédente')}${n > 1 && cur < n - 1 && arrow(1, 'Suivante')}
         <div style="position:absolute;top:calc(18px + env(safe-area-inset-top));left:18px;right:18px;display:flex;align-items:center;gap:10px;pointer-events:none">
-          ${count}<span style="flex:1"></span><span style="pointer-events:auto;display:flex;gap:10px">${save}
-          <button onClick=${onClose} aria-label="Fermer" style="width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button></span>
+          ${count}<span style="flex:1"></span><button onClick=${onClose} aria-label="Fermer" style="pointer-events:auto;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#ffffff;font-size:24px;line-height:1;cursor:pointer">×</button>
         </div>
         ${dots}
       <//>`;
@@ -189,7 +185,7 @@
         <div role=${n > 1 ? 'group' : undefined} aria-label=${n > 1 ? QL.mediaLabel(media) + ', à faire glisser' : undefined} style="position:relative;border-radius:20px;overflow:hidden;background:var(--bg2)">
           <div ref=${this.box} className="qg-swipe" onScroll=${this.onScroll}>${media.map(slide)}</div>
           ${n > 1 && cur > 0 && arrow(-1, 'Précédente')}${n > 1 && cur < n - 1 && arrow(1, 'Suivante')}
-          ${count}${save}
+          ${count}
         </div>
         ${dots}
       </div>`;
@@ -256,7 +252,7 @@
         people: App.SEED_PEOPLE, expenses: [], photos: [], quotes: [], proposals: {}, ideas: App.SEED_IDEAS, spots: [], playlistUrl: '', tracks: [], info: [], events: [], payments: [],
         me, dark: this.load('dark', false), notifOn: this.load('notifOn', false), lastSeen: this.load('lastSeen', 0),
         screen: this.startProfil ? 'profil' : this.startIdee ? 'programme' : me ? 'accueil' : 'onb', prev: this.startProfil ? 'moi' : 'accueil', onbStep: 0, onbReturn: null, pick: me, demoStep: 0, platform: this.isIOS ? 'ios' : 'android',
-        sheet: null, target: null, lightbox: '', saving: '', upText: '', toast: '', busy: false,
+        sheet: null, target: null, lightbox: '', saving: '', saveReady: '', upText: '', toast: '', busy: false,
         search: '', sort: 'recent', tab: 'tout', day: null,
         pub: Object.assign({}, App.EMPTY_PUB), fiche: null, prof: null,
         infosEdit: false, infosDraft: null, wifiShown: false, copied: '',
@@ -716,17 +712,29 @@
       this.commit('photos', this.state.photos.map((x) => !post.ids.includes(x.id) || (on && x.id !== post.id) ? x : Object.assign({}, x, { likes: QL.setMember(x.likes, me, on) })));
     }
     openMedia(post, i) { this.setState({ lightbox: { media: post.media, by: post.by, start: i || 0 }, lightboxOut: false, sheet: null, target: null, sheetOut: false }); }
-    // Télécharger une photo ou une vidéo sur le téléphone.
-    async saveMedia(m, by, i) {
-      const video = m.type === 'video';
-      const name = 'Le-QG_' + (by || 'photo') + '_' + (i + 1) + '-' + String(m.path || m.src).split('/').pop().replace(/\.\w+$/, '').slice(-6) + (video ? (/\.(mov|webm)$/.exec(m.src) || ['.mp4'])[0] : '.jpg');
-      this.setState({ saving: m.src });
-      try {
-        const r = await QM.save(m.src, name, this.isIOS);
-        if (r === 'ok') this.flash(video ? 'Vidéo enregistrée dans tes téléchargements.' : 'Photo enregistrée dans tes téléchargements.');
-        if (r === 'again') this.flash('C’est prêt. Touche encore le bouton pour enregistrer.');
-      } catch (e) { this.flash('Téléchargement impossible. Vérifie ta connexion.'); }
-      this.setState({ saving: '' });
+    // Menu « trois points » d'un post : il porte sur la photo affichée quand on l'ouvre.
+    openPostMenu(post) {
+      const i = Math.min((this.shown && this.shown[post.id]) || 0, post.media.length - 1);
+      this.setState({ saving: '', saveReady: '' });
+      this.openSheet('actions', { kind: 'photo', id: post.id, i });
+      // iPhone : la photo est préparée d'avance, pour que la feuille de partage s'ouvre du premier coup.
+      const m = post.media[i];
+      if (this.isIOS && m && m.type !== 'video') QM.fetchFile(this.saveItem(m, post.by, i)).catch(() => {});
+    }
+    saveItem(m, by, i) {
+      const video = m.type === 'video', tag = String(m.path || m.src).split('/').pop().replace(/\.\w+$/, '').slice(-6);
+      return { src: m.src, name: 'Le-QG_' + (by || 'photo') + '_' + (i + 1) + '-' + tag + (video ? (/\.(mov|webm)$/.exec(m.src) || ['.mp4'])[0] : '.jpg') };
+    }
+    // which : 'one' (la photo affichée) ou 'all' (tout le post).
+    async savePost(post, i, which) {
+      if (this.state.saving) return;
+      const list = which === 'all' ? post.media.map((m, j) => this.saveItem(m, post.by, j)) : [this.saveItem(post.media[i], post.by, i)];
+      this.setState({ saving: which, saveReady: '' });
+      let r = '';
+      try { r = await QM.save(list, this.isIOS); } catch (e) { this.flash('Téléchargement impossible. Vérifie ta connexion.'); }
+      this.setState({ saving: '', saveReady: r === 'again' ? which : '' });
+      if (r === 'ok') this.flash(list.length > 1 ? list.length + ' fichiers enregistrés dans tes téléchargements.' : 'C’est enregistré dans tes téléchargements.');
+      if (r === 'ok' || r === 'shared') this.closeSheet();
     }
 
     // ---------- likes, votes, créneaux ----------
@@ -1058,7 +1066,7 @@
         ${this.renderTuto()}
         ${this.renderPop()}
         ${st.lightbox && html`<div role="dialog" aria-modal="true" aria-label="En grand" className=${st.lightboxOut ? 'qg-backdrop qg-backdrop--out' : 'qg-backdrop'} style="position:fixed;inset:0;z-index:1200;background:rgba(10,12,30,.96)">
-          <${Media} full=${true} media=${st.lightbox.media} by=${st.lightbox.by} start=${st.lightbox.start} saving=${st.saving} reduced=${this.reduced} onSave=${(m, i) => this.saveMedia(m, st.lightbox.by, i)} onClose=${() => this.closeLightbox()} />
+          <${Media} full=${true} media=${st.lightbox.media} by=${st.lightbox.by} start=${st.lightbox.start} reduced=${this.reduced} onClose=${() => this.closeLightbox()} />
         </div>`}
         ${this.renderAnim()}
         ${st.toast && html`<div role="status" style="position:fixed;left:20px;right:20px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:1300;display:flex;justify-content:center;pointer-events:none"><span key=${st.toast} className=${st.toastOut ? 'qg-toast qg-toast--out' : 'qg-toast'} style="max-width:440px;padding:12px 18px;border-radius:999px;background:#151a3b;color:#ffffff;font-size:14px;font-weight:700;text-align:center;box-shadow:0 12px 30px rgba(21,26,59,.3)">${st.toast}</span></div>`}
@@ -1323,8 +1331,8 @@
         const x = it.item;
         if (it.kind === 'photo') return html`<article key=${x.id} className="qg-item" style=${S.card + ';padding:14px;display:flex;flex-direction:column;gap:12px'}>
           <div style="display:flex;align-items:center;gap:10px">${Av(this.av(this.pName(x.by), x.by), 40, 16)}<span style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3"><span style="font-weight:700;font-size:15px">${x.by || 'Quelqu’un'}</span><span style="font-size:12px;color:var(--ink2)">${this.ago(x.at)}${x.place ? ' · ' + x.place : ''}</span></span>
-            <button onClick=${() => this.openSheet('actions', { kind: 'photo', id: x.id })} aria-label=${'Options du post de ' + (x.by || 'quelqu’un')} style=${S.icoBtn}>${Dots()}</button></div>
-          <${Media} media=${x.media} by=${x.by} place=${x.place} saving=${st.saving} reduced=${this.reduced} onOpen=${(i) => this.openMedia(x, i)} onSave=${(m, i) => this.saveMedia(m, x.by, i)} />
+            <button onClick=${() => this.openPostMenu(x)} aria-label=${'Options du post de ' + (x.by || 'quelqu’un')} style=${S.icoBtn}>${Dots()}</button></div>
+          <${Media} media=${x.media} by=${x.by} place=${x.place} reduced=${this.reduced} onIndex=${(i) => { this.shown = Object.assign({}, this.shown, { [x.id]: i }); }} onOpen=${(i) => this.openMedia(x, i)} />
           ${x.caption && html`<p style="margin:0;font-size:15px;line-height:1.45">${x.caption}</p>`}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">${like('photos', x)}<span style="font-size:13px;color:var(--ink2);text-align:right">${likers(x)}</span></div>
         </article>`;
@@ -2077,14 +2085,18 @@
       }
       if (st.sheet === 'actions' && info) {
         const x = info.item;
-        const multi = info.kind === 'photo' && x.media.length > 1, clip = info.kind === 'photo' && x.media[0] && x.media[0].type === 'video';
+        const multi = info.kind === 'photo' && x.media.length > 1;
+        const at = info.kind === 'photo' ? Math.min((st.target && st.target.i) || 0, x.media.length - 1) : 0, shot = info.kind === 'photo' ? x.media[at] || {} : {}, clip = shot.type === 'video';
+        const saveLabel = (which, text) => st.saving === which ? 'Préparation…' : st.saveReady === which ? 'C’est prêt, touche encore' : text;
         const title = info.kind === 'photo' ? (multi ? 'Post de ' : clip ? 'Vidéo de ' : 'Photo de ') + (x.by || 'quelqu’un') : info.kind === 'quote' ? 'Dinguerie de ' + x.author : info.kind === 'expense' ? x.label : info.kind === 'payment' ? x.from + ' → ' + x.to : x.name;
         const sub = info.kind === 'photo' ? (multi ? QL.mediaLabel(x.media) + ' · ' : '') + this.ago(x.at) + (x.place ? ' · ' + x.place : '') : info.kind === 'quote' ? '« ' + x.text + ' »' : info.kind === 'expense' ? this.eur(x.amount) + ' payés par ' + x.payer : info.kind === 'payment' ? this.eur(x.amount) + ' · ' + (x.method || 'Remboursement') + ' · ' + this.ago(x.createdAt) : 'Ajouté par ' + x.by;
         const opt = (lbl, icon, onClick, danger) => html`<button onClick=${onClick} style=${'display:flex;align-items:center;gap:14px;min-height:56px;padding:0 12px;border-radius:16px;border:0;font:inherit;text-align:left;font-size:15px;cursor:pointer;background:' + (danger ? 'var(--accsoft)' : 'transparent') + ';color:' + (danger ? 'var(--acctext)' : 'var(--ink)') + ';font-weight:' + (danger ? 700 : 600)}><span aria-hidden="true" style=${S.tile(danger ? 'var(--card)' : 'var(--prisoft)', danger ? '#d42a6a' : 'var(--pritext)', 40) + ';border-radius:13px'}>${Ico(icon, 20)}</span>${lbl}</button>`;
         body = html`<${React.Fragment}>
-          <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${clip ? x.media[0].poster : (x.media[0] || {}).src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
+          <div style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:20px;background:var(--bg2)">${info.kind === 'photo' && html`<img src=${clip ? shot.poster : shot.src} alt="" style="width:52px;height:52px;flex:none;border-radius:14px;object-fit:cover" />`}<span style="display:flex;flex-direction:column;gap:2px;line-height:1.3;min-width:0"><span style="font-size:15px;font-weight:700">${title}</span><span style="font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sub}</span></span></div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            ${info.kind === 'photo' && opt(clip ? 'Lire la vidéo' : 'Voir en grand', clip ? I.play : I.zoom, () => this.openMedia(x, 0))}
+            ${info.kind === 'photo' && opt(clip ? 'Lire la vidéo' : 'Voir en grand', clip ? I.play : I.zoom, () => this.openMedia(x, at))}
+            ${info.kind === 'photo' && opt(saveLabel('one', 'Télécharger' + (multi ? (clip ? ' la vidéo ' : ' la photo ') + (at + 1) + ' sur ' + x.media.length : '')), I.download, () => this.savePost(x, at, 'one'))}
+            ${multi && opt(saveLabel('all', 'Tout télécharger (' + x.media.length + ')'), I.download, () => this.savePost(x, at, 'all'))}
             ${info.kind === 'quote' && opt(st.copied === 'quote' ? 'Phrase copiée' : 'Copier la phrase', I.copy, () => this.copy('« ' + x.text + ' » ' + x.author, 'quote'))}
             ${info.kind === 'expense' && opt('Modifier la dépense', I.pen, () => this.editExpense(x.id))}
             ${opt(info.kind === 'expense' ? 'Supprimer la dépense' : info.kind === 'payment' ? 'Annuler le remboursement' : info.kind === 'spot' ? 'Retirer de la carte' : 'Supprimer pour tout le monde', I.trash, () => this.openSheet('confirm'), true)}
